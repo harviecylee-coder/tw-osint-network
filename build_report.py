@@ -166,6 +166,12 @@ def main() -> None:
         1 for c in cases
         if any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("里長", "宮廟", "媽祖"))
     )
+    underground_cnt = sum(1 for c in cases if "地下匯兌" in (c.get("tactic_tags") or "") or "地下匯兌" in (c.get("summary_neutral") or ""))
+    crypto_cnt = sum(1 for c in cases if "虛擬貨幣" in (c.get("summary_neutral") or ""))
+    surrender_cnt = sum(1 for c in cases if any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("投降", "投共", "心戰")))
+    debt_cnt = sum(1 for c in cases if any(k in (c.get("summary_neutral") or "") for k in ("欠債", "放款", "簽賭", "缺錢", "債務")))
+    active_mil_cnt = sum(1 for c in cases if "現役" in (c.get("case_title", "") + c.get("summary_neutral", "")))
+    media_cog_cnt = sum(1 for c in cases if "媒體認知" in (c.get("tactic_tags") or ""))
 
     era_tier_rows = []
     for ekey, elbl in [
@@ -609,6 +615,14 @@ def main() -> None:
       <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論</span><strong>案件型態外擴 ≠ 單純滲透暴增：</strong>一方面顯示接觸面確實延伸至政黨、宮廟、基層里長與民間社團；另一方面也受到 2018 國安法修法與 2020 反滲透法生效後<strong>執法密度提高</strong>的影響。</div>
       <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理週期造成「統計錯覺」：</strong>全體平均潛伏＋審理跨距達 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年）。賴時期目前定讞比例較低，主因是賴時期仍有 <strong>{lai_a2} 案（全庫共 {a2} 案）在審理中（時間截斷偏誤）</strong>，不宜直接解讀為定罪率下降。</div>
       <div class="ins-row"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① <strong>統促黨解散案</strong>後續憲法法庭裁決；② <strong>宮廟／里長基層案</strong>二審後最高法院對「反滲透法介選故意」的舉證標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號，降低對媒體轉述的依賴。</div>
+    </div>
+    <div class="card">
+      <div class="c-title">中共對台滲透與灰色地帶戰略推估（2008–2026 演化 → 2027–2028 觀測）</div>
+      <div class="ins-row"><span class="ep-tag ep-fact">● 實證基礎</span><strong>結構性轉移獲統計支持：</strong>對比馬時期（n={len(ma_grp)}）與蔡＋賴時期（n={len(post_grp)}），<strong>社團滲透</strong>與<strong>介選金流</strong>均呈現統計顯著上升（見上表 Fisher 檢定）；全庫已累積 <strong>{active_mil_cnt} 案涉現役軍士官</strong>、<strong>{debt_cnt} 案涉債務／放款／簽賭誘吸</strong>、<strong>{surrender_cnt} 案涉投降／心戰拍片</strong>、<strong>{underground_cnt} 案涉地下匯兌</strong>、<strong>{crypto_cnt} 案涉虛擬貨幣</strong>、<strong>{media_cog_cnt} 案涉媒體認知操作</strong>，以及 <strong>{temple_village_cnt} 案明載宮廟或里長脈絡</strong>。</div>
+      <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論一｜軍事滲透降維與心戰前置</span><strong>從「獵捕高階將領」轉向「基層債務圍獵＋心戰素材預錄」：</strong>早期案例集中在少將、上校與軍情局（高門檻、長潛伏）；近年轉為利用網路小額放款、地下錢莊與宮廟／黑幫人脈鎖定缺錢現役士官兵（如李慧馨案、臥龍會案、憲兵211營案），除刺探一般公務與部隊文書外，反覆要求穿著軍服持五星旗拍攝投降影片，推估目的不在單純情報價值，而在累積<strong>戰時或危機期間快速瓦解軍民士氣的認知作戰彈藥</strong>，並測試基地／關鍵設施周邊內應網絡（如屈宏義、高安國、丁小琥案）。</div>
+      <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論二｜全社會低成本代理人與法律邊界戰</span><strong>以「正常交流」掩護基層滲透，善用民主司法高舉證門檻：</strong>透過台商協會、商圈協會、退伍軍人協會、政黨外圍與宮廟／里長落地招待，以極低單點成本鋪設全台基層節點。由於境外指示與金流跨國查證困難，法務部統計反滲透法定罪確定率僅約 <strong>3.94%</strong>（本庫亦收錄 <strong>{a3} 案無罪／不起訴確定</strong>），形成對岸刻意在「民間交流／言論自由」與「違法介選」灰色地帶運作的不對稱優勢。</div>
+      <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論三｜金流斷點與多軌分流</span><strong>現金 → 地下匯兌 → 虛擬貨幣／互助會：</strong>從旅行社與現金交款，演化為透過地下匯兌大額入台（如丁小琥逾 1112 萬、邵維強、張孟崇 7400 萬案）、小額加密貨幣給付（桃園士官案、盛礎纓案）乃至提議以「標會」規避查緝（海軍退伍中士滲透海巡案），顯示對岸資金鏈持續針對台灣檢調金流追查進行反偵查迭代。</div>
+      <div class="ins-row"><span class="ep-tag ep-hyp">◇ 2027–2028 推估與驗證指標</span><strong>未來四大重點趨勢待持續追蹤驗證：</strong>① <strong>選舉認知戰升級</strong>：隨 2028 大選逼近，介選重心可能由傳統招待旅遊轉向「在地主播／網紅／電台白手套＋假民調＋AI 生成內容」（觀測林宸佑案、張孟崇案、林獻元案後續判例）；② <strong>海巡、資通電與科技供應鏈外溢</strong>：除傳統三軍外，海巡、資電單位及半導體關鍵人才（如丁小琥網衍生台積電「藍海計畫」）已成新目標；③ <strong>債務／加密貨幣微型化吸收</strong>：單案金額縮小但案件頻率升高；④ <strong>方法論反證界線</strong>：本庫屬公開司法精選樣本且仍有 <strong>{a2} 案審理中</strong>，所有起訴案件均須嚴守無罪推定，亦不可將合法兩岸民間與宗教交流一概推定為滲透。</div>
     </div>
   </section>
 
