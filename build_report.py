@@ -140,7 +140,48 @@ def main() -> None:
 
     avg_lag = round(sum(lags) / len(lags), 2) if lags else 0.0
     med_lag = round(statistics.median(lags), 2) if lags else 0.0
+    max_lag = max(lags) if lags else 0
     lag_q1, _, lag_q3 = statistics.quantiles(lags, n=4) if len(lags) >= 4 else (0.0, 0.0, 0.0)
+
+    # Dynamic branch & statute & era-tier counts for Insights & Structure tabs
+    branch_counts = {
+        "陸": sum(1 for c in cases if "陸軍" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
+        "空": sum(1 for c in cases if "空軍" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
+        "海": sum(1 for c in cases if ("海軍" in (c.get("case_title", "") + c.get("summary_neutral", "")) or "海巡" in (c.get("case_title", "") + c.get("summary_neutral", "")))),
+        "軍情局": sum(1 for c in cases if "軍情局" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
+        "憲兵": sum(1 for c in cases if "憲兵" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
+    }
+    branch_summary = "／".join(f"{k}{v}" for k, v in branch_counts.items() if v > 0)
+    intel_org_cnt = pairs[("情報蒐集", "發展組織")]
+    elec_org_cnt = pairs[("介選金流", "社團滲透")]
+    anti_inf_cnt = sum(1 for c in cases if "反滲透法" in (c.get("legal_statutes") or ""))
+    aml_cnt = sum(1 for c in cases if "洗錢防制法" in (c.get("legal_statutes") or ""))
+    const_cnt = sum(1 for c in cases if "憲法訴訟法" in (c.get("legal_statutes") or ""))
+    ma_soc_elec = sum(1 for c in cases if c.get("era_period") == "2008-2016_馬時期" and ("社團滲透" in (c.get("tactic_tags") or "") or "介選金流" in (c.get("tactic_tags") or "")))
+    tsai_soc = era_tac["2016-2024_蔡時期"]["社團滲透"]
+    lai_soc = era_tac["2024-2026_賴時期"]["社團滲透"]
+    cross_soc = era_tac["跨時期"]["社團滲透"]
+    lai_a2 = sum(1 for c in cases if c.get("era_period") == "2024-2026_賴時期" and c.get("evidence_tier") == "A2_起訴或審理中")
+    temple_village_cnt = sum(
+        1 for c in cases
+        if any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("里長", "宮廟", "媽祖"))
+    )
+
+    era_tier_rows = []
+    for ekey, elbl in [
+        ("2008-2016_馬時期", "馬時期 08–16"),
+        ("2016-2024_蔡時期", "蔡時期 16–24"),
+        ("2024-2026_賴時期", "賴時期 24–26"),
+        ("跨時期", "跨時期案件"),
+    ]:
+        grp = [c for c in cases if c.get("era_period") == ekey]
+        ea1 = sum(1 for c in grp if c.get("evidence_tier") == "A1_判刑定讞")
+        ea2 = sum(1 for c in grp if c.get("evidence_tier") == "A2_起訴或審理中")
+        ea3 = sum(1 for c in grp if c.get("evidence_tier") == "A3_不起訴或無罪確定")
+        era_tier_rows.append(
+            f'<tr><td>{elbl}</td><td class="num">{ea1}</td><td class="num">{ea2}</td><td class="num">{ea3}</td></tr>'
+        )
+    era_tier_table_html = "\n          ".join(era_tier_rows)
 
     a1_finite, life_cnt = [], 0
     for c in cases:
@@ -206,7 +247,7 @@ def main() -> None:
     overview_strip_svg = f'''<svg viewBox="0 0 388 122" width="100%" role="img" aria-label="證據層級與時期比例整合圖" style="display:block;max-width:460px;">
   <text x="0" y="12" font-size="11" fill="var(--ink)" font-weight="700">證據層級分布（{total_cases} 案）</text>
   {stacked_bar([("定讞", a1, "#9E3F24", 68), ("無罪", a3, "#1E5A3F", 68), ("審理", a2, "#A66A14", 68), ("聲請", b_cnt, "#3E5C6E", 68)], 22, 52, total_cases)}
-  <text x="0" y="72" font-size="11" fill="var(--ink)" font-weight="700">時期分布（三任政府趨近均衡）</text>
+  <text x="0" y="72" font-size="11" fill="var(--ink)" font-weight="700">時期分布（三任政府與跨時期）</text>
   {stacked_bar([("馬 08–16", era_counts["2008-2016_馬時期"], "#59554C", 92), ("蔡 16–24", era_counts["2016-2024_蔡時期"], "#3E5C6E", 92), ("賴 24–26", era_counts["2024-2026_賴時期"], "#1E5A3F", 92), ("跨時期", era_counts["跨時期"], "#9E8E78", 72)], 82, 112, total_cases)}
 </svg>'''
 
@@ -316,7 +357,8 @@ def main() -> None:
         ds = s.get("dispute_status", "")
         st_badge = "△ 爭議併陳" if ds == "disputed" else "○ 無罪／判決"
         st_cls = "tone-warn" if ds == "disputed" else "tone-pos"
-        era_key = "ma" if s.get("first_reported_date", "") < "2016-05-20" else "lai"
+        sdate = s.get("first_reported_date", "")
+        era_key = "ma" if sdate < "2016-05-20" else ("tsai" if sdate < "2024-05-20" else "lai")
         links = []
         if s.get("source_url"):
             links.append(f'<a href="{html.escape(s["source_url"])}" target="_blank" rel="noopener">原始報導 ↗</a>')
@@ -360,7 +402,8 @@ def main() -> None:
       </article>''')
 
     ma_sig = sum(1 for s in signals if s.get("first_reported_date", "") < "2016-05-20")
-    lai_sig = total_signals - ma_sig
+    tsai_sig = sum(1 for s in signals if "2016-05-20" <= s.get("first_reported_date", "") < "2024-05-20")
+    lai_sig = total_signals - ma_sig - tsai_sig
     sig_tab_total = total_signals + total_pending
 
     doc = f'''<!DOCTYPE html>
@@ -534,7 +577,7 @@ def main() -> None:
     <div class="card">
       <div class="c-title">重點導航</div>
       <button class="jump-btn" data-jump-tab="insight"><div><div class="j-main">跨案關聯鏈與深度洞見</div><div class="j-sub">統促黨 13 年路徑・實證／推論／待驗分層</div></div><span class="j-go">看洞見 ›</span></button>
-      <button class="jump-btn" data-jump-tab="structure"><div><div class="j-main">時期×手法熱圖與共現組合</div><div class="j-sub">情報＋組織 12 案・介選＋社團 4 案</div></div><span class="j-go">看結構 ›</span></button>
+      <button class="jump-btn" data-jump-tab="structure"><div><div class="j-main">時期×手法熱圖與共現組合</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案・介選＋社團 {elec_org_cnt} 案</div></div><span class="j-go">看結構 ›</span></button>
       <button class="jump-btn" data-jump-tab="signals"><div><div class="j-main">爭議訊號與交叉連結</div><div class="j-sub">已標記重複升格案件，避免重複統計</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
     </div>
   </section>
@@ -561,10 +604,10 @@ def main() -> None:
     </div>
         <div class="card">
       <div class="c-title">核心分析洞察（分層標記）</div>
-      <div class="ins-row"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是最大單一脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（陸5／空5／軍情局3／海2）；且「情報蒐集＋發展組織」同時出現達 <strong>12 案</strong>。</div>
-      <div class="ins-row"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具從軍刑法擴散至金流與政黨法：</strong>馬時期 0 案涉介選金流或社團滲透；蔡、賴時期各出現 <strong>3 案社團滲透</strong>，並啟用 <code>反滲透法</code>（4案）、<code>洗錢防制法</code>（2案）、<code>憲法訴訟法</code>（1案）。</div>
-      <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論</span><strong>案件型態外擴 ≠ 單純滲透暴增：</strong>一方面顯示接觸面確實延伸至政黨、基層里長與民間社團；另一方面也受到 2018 國安法修法與 2020 反滲透法生效後<strong>執法密度提高</strong>的影響。</div>
-      <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理週期造成「統計錯覺」：</strong>全體平均潛伏＋審理跨距達 <strong>{avg_lag} 年</strong>（最長 21 年）。賴時期目前定讞比例較低，主因是 <strong>{a2} 案仍在審理中（時間截斷偏誤）</strong>，不宜直接解讀為定罪率下降。</div>
+      <div class="ins-row"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是最大單一脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種提及：{branch_summary}）；且「情報蒐集＋發展組織」同時出現達 <strong>{intel_org_cnt} 案</strong>。</div>
+      <div class="ins-row"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具從軍刑法擴散至金流、政黨與基層：</strong>馬時期 {ma_soc_elec} 案涉介選金流或社團滲透；蔡時期 <strong>{tsai_soc} 案</strong>、賴時期 <strong>{lai_soc} 案</strong>（另有跨時期 <strong>{cross_soc} 案</strong>）涉社團滲透，並啟用 <code>反滲透法</code>（{anti_inf_cnt}案）、<code>洗錢防制法</code>（{aml_cnt}案）、<code>憲法訴訟法</code>（{const_cnt}案）；明載宮廟或里長基層脈絡者達 <strong>{temple_village_cnt} 案</strong>。</div>
+      <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論</span><strong>案件型態外擴 ≠ 單純滲透暴增：</strong>一方面顯示接觸面確實延伸至政黨、宮廟、基層里長與民間社團；另一方面也受到 2018 國安法修法與 2020 反滲透法生效後<strong>執法密度提高</strong>的影響。</div>
+      <div class="ins-row"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理週期造成「統計錯覺」：</strong>全體平均潛伏＋審理跨距達 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年）。賴時期目前定讞比例較低，主因是賴時期仍有 <strong>{lai_a2} 案（全庫共 {a2} 案）在審理中（時間截斷偏誤）</strong>，不宜直接解讀為定罪率下降。</div>
       <div class="ins-row"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① <strong>統促黨解散案</strong>後續憲法法庭裁決；② <strong>宮廟／里長基層案</strong>二審後最高法院對「反滲透法介選故意」的舉證標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號，降低對媒體轉述的依賴。</div>
     </div>
   </section>
@@ -583,13 +626,10 @@ def main() -> None:
       <table class="ledger" style="font-size:12.5px;">
         <thead><tr><th>時期</th><th class="num">定讞 A1</th><th class="num">審理 A2</th><th class="num">無罪 A3</th></tr></thead>
         <tbody>
-          <tr><td>馬時期 08–16</td><td class="num">9</td><td class="num">0</td><td class="num">1</td></tr>
-          <tr><td>蔡時期 16–24</td><td class="num">7</td><td class="num">0</td><td class="num">2</td></tr>
-          <tr><td>賴時期 24–26</td><td class="num">3</td><td class="num">5</td><td class="num">0</td></tr>
-          <tr><td>跨時期案件</td><td class="num">3</td><td class="num">0</td><td class="num">0</td></tr>
+          {era_tier_table_html}
         </tbody>
       </table>
-      <div class="c-note">註：賴時期另含 1 筆 B 級官方聲請（內政部聲請解散統促黨）。</div>
+      <div class="c-note">註：賴時期另含 {b_cnt} 筆 B 級官方聲請（內政部聲請解散統促黨）。</div>
     </div>
   </section>
 
@@ -598,7 +638,7 @@ def main() -> None:
     <div class="insight-strip">
       <span class="ep-tag ep-fact">● 實證</span>目前 {missing_docket}/{total_cases} 案缺官方案號，點擊任一案件即可檢視法條、中性摘要與原始新聞來源。
     </div>
-    <input id="case-search" class="search-input" type="search" placeholder="搜尋案名、法條或人物（例：退役、反滲透法、統促黨）">
+    <input id="case-search" class="search-input" type="search" placeholder="搜尋案名、法條或人物（例：退役、反滲透法、宮廟、里長、統促黨）">
     <div class="pill-scroll" style="margin-bottom:8px;">
       <button class="pill active" data-filter="all">全部 {total_cases}</button>
       <button class="pill" data-filter="era:馬時期">馬 {era_counts["2008-2016_馬時期"]}</button>
@@ -606,6 +646,7 @@ def main() -> None:
       <button class="pill" data-filter="era:賴時期">賴 {era_counts["2024-2026_賴時期"]}</button>
       <button class="pill" data-filter="era:跨時期">跨 {era_counts["跨時期"]}</button>
       <button class="pill" data-filter="tier:A1_判刑定讞">定讞 {a1}</button>
+      <button class="pill" data-filter="tier:A2_起訴或審理中">審理 {a2}</button>
       <button class="pill" data-filter="tier:A3_不起訴或無罪確定">無罪 {a3}</button>
     </div>
     <div class="card" style="padding:8px 14px;">
@@ -626,6 +667,7 @@ def main() -> None:
       <button class="pill sig-pill active" data-sig-filter="all">全部 {sig_tab_total}</button>
       <button class="pill sig-pill" data-sig-filter="pending">待審新訊 {total_pending}</button>
       <button class="pill sig-pill" data-sig-filter="lai">賴時期 {lai_sig}</button>
+      <button class="pill sig-pill" data-sig-filter="tsai">蔡時期 {tsai_sig}</button>
       <button class="pill sig-pill" data-sig-filter="ma">馬時期 {ma_sig}</button>
     </div>
     {''.join(signals_cards)}
