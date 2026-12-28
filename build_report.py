@@ -94,7 +94,7 @@ def main() -> None:
     cases = read_csv_safe(DATA_DIR / "cases_all_v4.csv")
     sources = read_csv_safe(DATA_DIR / "sources_all_v4.csv")
     signals = read_csv_safe(DATA_DIR / "signals_all_v2.csv")
-    pending = read_pending_jsonl(DATA_DIR / "pending_review.jsonl", limit=30)
+    pending = read_pending_jsonl(DATA_DIR / "pending_review.jsonl", limit=80)
 
     src_by_case: dict[str, list[dict]] = collections.defaultdict(list)
     for s in sources:
@@ -309,10 +309,7 @@ def main() -> None:
         })
 
     # Verified Signals Cards (with explicit cross-link tag when promoted to main case!)
-    promoted_map = {
-        "SIG-2026-002": "CASE-2026-004",
-        "SIG-2013-001": "CASE-2019-001",
-    }
+    case_ids_set = {c.get("case_id", "") for c in cases}
     signals_cards = []
     for s in signals:
         sid = s.get("signal_id", "")
@@ -326,9 +323,9 @@ def main() -> None:
         if s.get("counter_source_url"):
             links.append(f'<a href="{html.escape(s["counter_source_url"])}" target="_blank" rel="noopener">澄清／後續 ↗</a>')
         xref = ""
-        if sid in promoted_map:
-            pid = promoted_map[sid]
-            xref = f'<button class="xref-btn" data-open-case="{pid}">↗ 關聯主幹 {pid}</button>'
+        pid = (s.get("promoted_case_id") or "").strip()
+        if pid and pid in case_ids_set:
+            xref = f'<button class="xref-btn" data-open-case="{html.escape(pid)}">↗ 關聯主幹 {html.escape(pid)}</button>'
         signals_cards.append(f'''
       <article class="sig-card" data-sig-era="{era_key}">
         <div class="sig-top">

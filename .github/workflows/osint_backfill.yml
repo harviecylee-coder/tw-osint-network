@@ -3,18 +3,36 @@ name: TW OSINT Historical Backfill
 on:
   workflow_dispatch:
     inputs:
+      preset:
+        description: '回溯主題題組（all=軍方+里長+宮廟+政黨社團+媒體，custom=僅用下方自訂關鍵字）'
+        type: choice
+        required: true
+        default: 'all'
+        options:
+          - all
+          - military
+          - village_chief
+          - temple
+          - organization
+          - media_cognitive
+          - custom
       query:
-        description: '回溯關鍵字（例：統促黨 統戰、鎮小江 許乃權）'
-        required: true
-        default: '共諜 國安法'
+        description: '額外自訂關鍵字（可用逗號分隔；選 preset=all 時可留空）'
+        required: false
+        default: ''
       from_year:
-        description: '起始年份（GDELT 建議 2015 起）'
+        description: '起始年份（Google News RSS 支援 2008 起）'
         required: true
-        default: '2015'
+        default: '2012'
       to_year:
         description: '結束年份'
         required: true
         default: '2026'
+      run_pipeline:
+        description: '回填網址後是否立即執行 Gemini 抽取並重建 HTML 報告'
+        type: boolean
+        required: false
+        default: true
 
 permissions:
   contents: write
@@ -25,6 +43,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Python 3.12
         uses: actions/setup-python@v5
@@ -32,25 +52,48 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install requests
-
-      - name: Run GDELT historical backfill
         run: |
-          python wayback_backfill.py \
-            --query "${{ github.event.inputs.query }}" \
-            --from-year "${{ github.event.inputs.from_year }}" \
-            --to-year "${{ github.event.inputs.to_year }}" \
-            --push-queue
+          pip install --upgrade pip
+          pip install -r requirements_osint.txt
 
-      - name: Commit discovered URLs
+      - name: Run historical multi-domain backfill
+        run: |
+          ARGS=(
+            --from-year "${{ github.event.inputs.from_year }}"
+            --to-year "${{ github.event.inputs.to_year }}"
+            --push-queue
+            --queue-limit 80
+          )
+          if [ "${{ github.event.inputs.preset }}" != "custom" ]; then
+            ARGS+=(--preset "${{ github.event.inputs.preset }}")
+          fi
+          if [ -n "${{ github.event.inputs.query }}" ]; then
+            ARGS+=(--query "${{ github.event.inputs.query }}")
+          fi
+          python wayback_backfill.py "${ARGS[@]}"
+
+      - name: Process backfilled URLs with Gemini & rebuild report
+        if: ${{ github.event.inputs.run_pipeline }}
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          JUDICIAL_USER: ${{ secrets.JUDICIAL_USER }}
+          JUDICIAL_PASSWORD: ${{ secrets.JUDICIAL_PASSWORD }}
+          OSINT_MAX_URLS: '35'
+          OSINT_RSS_TOTAL_CAP: '15'
+        run: |
+          python osint_daily_pipeline.py
+          python build_report.py
+
+      - name: Commit discovered URLs, pending records & rebuilt report
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/backfill_candidates.csv data/seed_urls.txt || true
+          git add data/ taiwan_osint_report_v5.html index.html || true
           if ! git diff --cached --quiet; then
-            git commit -m "chore(backfill): ${{ github.event.inputs.query }} (${{ github.event.inputs.from_year }}-${{ github.event.inputs.to_year }})"
+            git commit -m "chore(backfill): ${{ github.event.inputs.preset }} (${{ github.event.inputs.from_year }}-${{ github.event.inputs.to_year }})"
             git pull --rebase origin main
             git push origin main
           else
-            echo "No new archived URLs found."
+            echo "No new archived URLs or report changes found."
           fi

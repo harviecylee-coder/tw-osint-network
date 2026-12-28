@@ -379,10 +379,28 @@ def fetch_google_news_rss(
     return results
 
 
-def fetch_url_queue(seen_set: set[str], max_urls: int = 10) -> list[dict]:
+def _load_backfill_meta() -> dict[str, dict[str, str]]:
+    """載入 wayback_backfill.py 產出的標題與媒體來源，供跳轉受限網址退回使用。"""
+    meta_map: dict[str, dict[str, str]] = {}
+    bf_csv = DATA_DIR / "backfill_candidates.csv"
+    if not bf_csv.exists():
+        return meta_map
+    import csv
+
+    with open(bf_csv, encoding="utf-8-sig") as f:
+        for row in csv.DictReader(f):
+            for col in ("archive_url", "original_url"):
+                u = (row.get(col) or "").strip()
+                if u:
+                    meta_map[u] = row
+    return meta_map
+
+
+def fetch_url_queue(seen_set: set[str], max_urls: int = 25) -> list[dict]:
     """從 data/seed_urls.txt 批次抓取新聞或公告頁，使用 trafilatura 去雜訊。"""
     if not URL_QUEUE_FILE.exists():
         return []
+    bf_meta = _load_backfill_meta()
     urls = [u.strip() for u in URL_QUEUE_FILE.read_text(encoding="utf-8").splitlines() if u.strip() and not u.startswith("#")]
     results = []
     for url in urls:
@@ -390,34 +408,51 @@ def fetch_url_queue(seen_set: set[str], max_urls: int = 10) -> list[dict]:
         if key in seen_set or len(results) >= max_urls:
             continue
         downloaded = trafilatura.fetch_url(url)
-        if not downloaded:
-            print(f"[WARN] 無法下載：{url}")
-            continue
-        extracted_json = trafilatura.extract(
-            downloaded,
-            output_format="json",
-            include_comments=False,
-            include_tables=False,
-        )
-        if not extracted_json:
-            continue
-        meta = json.loads(extracted_json)
-        text = meta.get("text", "")
+        text = ""
+        title = url
+        publisher = ""
+        pub_date = ""
+        if downloaded:
+            extracted_json = trafilatura.extract(
+                downloaded,
+                output_format="json",
+                include_comments=False,
+                include_tables=False,
+            )
+            if extracted_json:
+                meta = json.loads(extracted_json)
+                text = (meta.get("text") or "").strip()
+                title = (meta.get("title") or "").strip() or title
+                publisher = (meta.get("hostname") or "").strip()
+                pub_date = (meta.get("date") or "").strip()
+
         if len(text) < 80:
-            continue
+            row = bf_meta.get(url)
+            if row and len((row.get("title") or "").strip()) >= 15:
+                title = row["title"].strip()
+                publisher = (row.get("domain") or "Google News Backfill").strip()
+                pub_date = (row.get("published_date") or "").strip()
+                text = f"{title}\n（回溯日期：{pub_date}；關鍵字：{row.get('keyword', '')}；來源：{publisher}）"
+                source_type = "NEWS_RSS_SNIPPET"
+            else:
+                print(f"[WARN] 無法下載或內文過短：{url}")
+                continue
+        else:
+            source_type = "NEWS_PRIMARY"
+
         results.append(
             {
                 "source_id": f"NEWS-{key}",
-                "source_type": "NEWS_PRIMARY",
-                "publisher": meta.get("hostname", ""),
-                "title": meta.get("title", url),
-                "published_date": meta.get("date", ""),
+                "source_type": source_type,
+                "publisher": publisher,
+                "title": title,
+                "published_date": pub_date,
                 "url": url,
                 "text": text[:16000],
                 "dedup_key": key,
             }
         )
-        time.sleep(1.5)
+        time.sleep(1.2)
     return results
 
 
@@ -444,6 +479,8 @@ def main() -> None:
     if not api_key:
         raise SystemExit("缺少環境變數 GEMINI_API_KEY")
     model_name = os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
+    max_urls = int(os.environ.get("OSINT_MAX_URLS", "25"))
+    rss_total_cap = int(os.environ.get("OSINT_RSS_TOTAL_CAP", "15"))
 
     seen = load_seen()
     seen_set = set(seen)
@@ -452,13 +489,13 @@ def main() -> None:
     client = genai.Client(api_key=api_key)
 
     judicial_docs = fetch_judicial_recent(session, seen_set)
-    rss_docs = fetch_google_news_rss(session, seen_set)
-    queue_docs = fetch_url_queue(seen_set)
+    rss_docs = fetch_google_news_rss(session, seen_set, total_cap=rss_total_cap)
+    queue_docs = fetch_url_queue(seen_set, max_urls=max_urls)
     docs = judicial_docs + rss_docs + queue_docs
 
     print(
         f"[INFO] 待處理文件：{len(docs)} 筆"
-        f"（司法院 {len(judicial_docs)} / RSS {len(rss_docs)} / 手動清單 {len(queue_docs)}，模型：{model_name}）"
+        f"（司法院 {len(judicial_docs)} / RSS {len(rss_docs)} / 手動與回溯清單 {len(queue_docs)}，模型：{model_name}）"
     )
 
     now_str = datetime.now(TAIPEI_TZ).isoformat(timespec="seconds")
@@ -486,7 +523,7 @@ def main() -> None:
                 saved += 1
         except Exception as exc:
             print(f"[ERR] 處理 {doc['title']} 失敗：{exc}")
-        time.sleep(2.0)
+        time.sleep(1.5)
 
     save_seen(seen)
     print(f"[DONE] 完成！寫入待人工複核佇列：{saved} 筆 → {PENDING_FILE}")
