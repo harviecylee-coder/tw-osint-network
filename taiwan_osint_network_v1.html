@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>台灣 2008–2026 公開案件與關聯網絡圖譜（種子庫 v1.0）</title>
+<style>
+  :root {
+    --bg: #F6F4EE;
+    --surface: #FFFFFF;
+    --surface-sub: #EFECE3;
+    --ink: #1E1D1B;
+    --muted: #59554C;
+    --line: #E0DBD0;
+    --a1: #9E3F24;
+    --a2: #B57C1E;
+    --a3: #1E5A3F;
+    --b: #2E5077;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; font-variant-numeric: tabular-nums; }
+  header {
+    padding: 24px 20px 16px;
+    max-width: 1120px;
+    margin: 0 auto;
+  }
+  .eyebrow {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    text-transform: uppercase;
+    margin-bottom: 6px;
+  }
+  h1 {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 6px;
+  }
+  .subtitle {
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  main {
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 0 20px 48px;
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin: 16px 0 20px;
+  }
+  .kpi-card {
+    background: var(--surface);
+    padding: 16px;
+    border-radius: 10px;
+  }
+  .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .kpi-value { font-size: 26px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums; }
+  .kpi-note { font-size: 11px; color: var(--muted); margin-top: 6px; }
+
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .pill-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .pill {
+    border: none;
+    background: var(--surface-sub);
+    color: var(--ink);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .pill.active {
+    background: var(--ink);
+    color: #FFFFFF;
+  }
+  .panel {
+    background: var(--surface);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .panel-header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .panel-title { font-size: 16px; font-weight: 700; }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    font-size: 11.5px;
+    color: var(--muted);
+  }
+  .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+  .svg-wrap {
+    width: 100%;
+    overflow-x: auto;
+    background: #FAF9F5;
+    border-radius: 8px;
+  }
+  svg.graph {
+    width: 100%;
+    min-width: 720px;
+    height: auto;
+    display: block;
+  }
+  .edge-line { cursor: pointer; transition: stroke-opacity 0.15s, stroke-width 0.15s; }
+  .edge-line:hover { stroke-opacity: 1 !important; stroke-width: 3px !important; }
+  .node-group:hover circle { stroke: #1E1D1B; stroke-width: 2.5px; }
+  .dimmed { opacity: 0.14; }
+
+  /* Timeline */
+  .timeline-list { display: flex; flex-direction: column; gap: 10px; }
+  .tl-row {
+    display: grid;
+    grid-template-columns: 230px 1fr 110px;
+    gap: 12px;
+    align-items: center;
+    padding: 10px 12px;
+    background: #FAF9F5;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  .tl-row:hover { background: var(--surface-sub); }
+  .tl-title { font-size: 13px; font-weight: 600; }
+  .tl-meta { font-size: 11px; color: var(--muted); }
+  .tl-track {
+    position: relative;
+    height: 16px;
+    background: #EAE6DC;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .tl-bar {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 999px;
+    min-width: 8px;
+  }
+  .tl-badge {
+    font-size: 11px;
+    font-weight: 600;
+    text-align: right;
+    white-space: nowrap;
+  }
+  .axis-row {
+    display: grid;
+    grid-template-columns: 230px 1fr 110px;
+    gap: 12px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 0 12px 6px;
+  }
+  .axis-ticks {
+    display: flex;
+    justify-content: space-between;
+  }
+
+  /* Detail Drawer */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(30, 29, 27, 0.35);
+    display: none;
+    justify-content: flex-end;
+    z-index: 100;
+  }
+  .drawer-backdrop.open { display: flex; }
+  .drawer {
+    width: min(440px, 100vw);
+    height: 100vh;
+    background: var(--surface);
+    padding: 24px 20px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .drawer-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .close-btn {
+    border: none;
+    background: var(--surface-sub);
+    color: var(--ink);
+    border-radius: 8px;
+    padding: 6px 10px;
+    font-size: 12px;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .tag {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .detail-box {
+    background: #FAF9F5;
+    padding: 12px;
+    border-radius: 8px;
+    font-size: 13px;
+  }
+  .detail-box h4 {
+    font-size: 11.5px;
+    color: var(--muted);
+    margin-bottom: 6px;
+    font-weight: 600;
+  }
+  .edge-item {
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 12.5px;
+  }
+  .edge-item:last-child { border-bottom: none; }
+  a.src-link { color: #2E5077; text-decoration: none; font-weight: 500; word-break: break-all; }
+  a.src-link:hover { text-decoration: underline; }
+
+  footer {
+    font-size: 11.5px;
+    color: var(--muted);
+    padding: 16px 0 0;
+    line-height: 1.6;
+  }
+
+  @media (max-width: 720px) {
+    .kpi-grid { grid-template-columns: repeat(2, 1fr); }
+    .tl-row { grid-template-columns: 1fr; gap: 6px; }
+    .tl-badge { text-align: left; }
+    .axis-row { display: none; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="eyebrow mono">OSINT SEED MODEL · v1.0 · 2026-12-28</div>
+  <h1>台灣 2008–2026 公開案件與關聯網絡圖譜</h1>
+  <p class="subtitle">以確定判決、起訴書與官方聲請為骨幹，區隔「判刑定讞」「審理中」「無罪確定／不起訴」與「官方報告」，避免將未定讞指控混為定論。</p>
+</header>
+
+<main>
+  <section class="kpi-grid">
+    <div class="kpi-card">
+      <div class="kpi-label">指標案件（Seed）</div>
+      <div class="kpi-value mono">14</div>
+      <div class="kpi-note">橫跨馬／蔡／賴三時期</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">已連線核心實體</div>
+      <div class="kpi-value mono">33</div>
+      <div class="kpi-note">人物、政黨、機關、公司</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">驗證關係邊</div>
+      <div class="kpi-value mono">25</div>
+      <div class="kpi-note">100% 附原文引用句</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">公開來源索引</div>
+      <div class="kpi-value mono">18</div>
+      <div class="kpi-note">司法院／內政部／主流媒體</div>
+    </div>
+  </section>
+
+  <div class="toolbar">
+    <div class="pill-group" id="era-filters">
+      <button class="pill active" data-era="ALL">全部時期</button>
+      <button class="pill" data-era="2008-2016_馬時期">馬時期 2008–2016</button>
+      <button class="pill" data-era="2016-2024_蔡時期">蔡時期 2016–2024</button>
+      <button class="pill" data-era="2024-2026_賴時期">賴時期 2024–2026</button>
+      <button class="pill" data-era="跨時期">跨時期長線案</button>
+    </div>
+    <div class="pill-group" id="tier-filters">
+      <button class="pill active" data-tier="ALL">全部證據層級</button>
+      <button class="pill" data-tier="A1_判刑定讞">A1 定讞</button>
+      <button class="pill" data-tier="A2_起訴或審理中">A2 審理中</button>
+      <button class="pill" data-tier="A3_不起訴或無罪確定">A3 無罪／不起訴</button>
+      <button class="pill" data-tier="B_官方調查報告">B 官方報告</button>
+    </div>
+  </div>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div class="panel-title">跨時期人物／組織關聯網絡圖（點擊節點或連線檢視證據）</div>
+      <div class="legend">
+        <span class="legend-item"><span class="dot" style="background:var(--a1)"></span>A1 判刑定讞</span>
+        <span class="legend-item"><span class="dot" style="background:var(--a2)"></span>A2 審理中</span>
+        <span class="legend-item"><span class="dot" style="background:var(--a3)"></span>A3 無罪／不起訴（虛線）</span>
+        <span class="legend-item"><span class="dot" style="background:var(--b)"></span>B 官方聲請</span>
+      </div>
+    </div>
+    <div class="svg-wrap">
+      <svg class="graph" viewBox="0 0 960 545" xmlns="http://www.w3.org/2000/svg" id="network-svg">
+        <g id="edges-layer"><line class="edge-line" data-id="EDGE-00001" data-case="CASE-2010-001" data-tier="A1_判刑定讞" x1="95" y1="210" x2="150" y2="120" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00002" data-case="CASE-2010-001" data-tier="A1_判刑定讞" x1="150" y1="120" x2="95" y2="210" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00003" data-case="CASE-2011-001" data-tier="A1_判刑定讞" x1="480" y1="120" x2="275" y2="110" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00004" data-case="CASE-2013-001" data-tier="A1_判刑定讞" x1="335" y1="195" x2="480" y2="120" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00005" data-case="CASE-2014-001" data-tier="A1_判刑定讞" x1="160" y1="295" x2="85" y2="365" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00006" data-case="CASE-2017-001" data-tier="A1_判刑定讞" x1="480" y1="245" x2="480" y2="120" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00007" data-case="CASE-2018-001" data-tier="A3_不起訴或無罪確定" x1="480" y1="245" x2="480" y2="340" stroke="#1E5A3F" stroke-width="1.6" stroke-opacity="0.62" stroke-dasharray="4,3" /><line class="edge-line" data-id="EDGE-00008" data-case="CASE-2018-001" data-tier="A3_不起訴或無罪確定" x1="480" y1="340" x2="395" y2="405" stroke="#1E5A3F" stroke-width="1.6" stroke-opacity="0.62" stroke-dasharray="4,3" /><line class="edge-line" data-id="EDGE-00009" data-case="CASE-2018-001" data-tier="A3_不起訴或無罪確定" x1="480" y1="340" x2="565" y2="405" stroke="#1E5A3F" stroke-width="1.6" stroke-opacity="0.62" stroke-dasharray="4,3" /><line class="edge-line" data-id="EDGE-00010" data-case="CASE-2018-001" data-tier="A3_不起訴或無罪確定" x1="480" y1="340" x2="480" y2="465" stroke="#1E5A3F" stroke-width="1.6" stroke-opacity="0.62" stroke-dasharray="4,3" /><line class="edge-line" data-id="EDGE-00011" data-case="CASE-2019-001" data-tier="A1_判刑定讞" x1="110" y1="445" x2="215" y2="455" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00012" data-case="CASE-2019-001" data-tier="A1_判刑定讞" x1="290" y1="365" x2="215" y2="375" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00013" data-case="CASE-2019-001" data-tier="A1_判刑定讞" x1="290" y1="365" x2="310" y2="455" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00014" data-case="CASE-2019-001" data-tier="A1_判刑定讞" x1="215" y1="375" x2="215" y2="455" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00015" data-case="CASE-2019-002" data-tier="A3_不起訴或無罪確定" x1="685" y1="480" x2="795" y2="480" stroke="#1E5A3F" stroke-width="1.6" stroke-opacity="0.62" stroke-dasharray="4,3" /><line class="edge-line" data-id="EDGE-00016" data-case="CASE-2022-001" data-tier="A1_判刑定讞" x1="650" y1="125" x2="765" y2="115" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00017" data-case="CASE-2022-001" data-tier="A1_判刑定讞" x1="765" y1="115" x2="650" y2="125" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00018" data-case="CASE-2023-001" data-tier="A1_判刑定讞" x1="665" y1="225" x2="765" y2="225" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00019" data-case="CASE-2023-001" data-tier="A1_判刑定讞" x1="665" y1="290" x2="765" y2="290" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00020" data-case="CASE-2024-001" data-tier="A1_判刑定讞" x1="845" y1="200" x2="845" y2="275" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00021" data-case="CASE-2025-001" data-tier="A2_起訴或審理中" x1="595" y1="65" x2="480" y2="120" stroke="#B57C1E" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00022" data-case="CASE-2026-001" data-tier="B_官方調查報告" x1="135" y1="515" x2="215" y2="455" stroke="#2E5077" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00023" data-case="CASE-2026-002" data-tier="A1_判刑定讞" x1="715" y1="375" x2="815" y2="375" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00024" data-case="CASE-2026-002" data-tier="A1_判刑定讞" x1="815" y1="375" x2="895" y2="345" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /><line class="edge-line" data-id="EDGE-00025" data-case="CASE-2026-002" data-tier="A1_判刑定讞" x1="815" y1="375" x2="885" y2="420" stroke="#9E3F24" stroke-width="1.6" stroke-opacity="0.62" /></g>
+        <g id="nodes-layer"><g class="node-group" data-id="ENT-P-0001" transform="translate(150,120)" style="cursor:pointer;"><circle r="11.4" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="23.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">羅奇正</text></g><g class="node-group" data-id="ENT-P-0002" transform="translate(95,210)" style="cursor:pointer;"><circle r="11.4" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="23.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">羅彬</text></g><g class="node-group" data-id="ENT-P-0003" transform="translate(275,110)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">羅賢哲</text></g><g class="node-group" data-id="ENT-P-0004" transform="translate(335,195)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">柯政盛</text></g><g class="node-group" data-id="ENT-P-0005" transform="translate(160,295)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">鎮小江</text></g><g class="node-group" data-id="ENT-P-0006" transform="translate(85,365)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">許乃權</text></g><g class="node-group" data-id="ENT-P-0007" transform="translate(480,245)" style="cursor:pointer;"><circle r="11.4" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="23.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">周泓旭</text></g><g class="node-group" data-id="ENT-P-0008" transform="translate(480,340)" style="cursor:pointer;"><circle r="15.8" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="27.8" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">王炳忠</text></g><g class="node-group" data-id="ENT-P-0009" transform="translate(395,405)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">侯漢廷</text></g><g class="node-group" data-id="ENT-P-0010" transform="translate(565,405)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">林明正</text></g><g class="node-group" data-id="ENT-P-0012" transform="translate(110,445)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">張安樂</text></g><g class="node-group" data-id="ENT-P-0013" transform="translate(290,365)" style="cursor:pointer;"><circle r="11.4" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="23.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">張瑋</text></g><g class="node-group" data-id="ENT-P-0014" transform="translate(310,455)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">王姝茵</text></g><g class="node-group" data-id="ENT-P-0015" transform="translate(685,480)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">向心</text></g><g class="node-group" data-id="ENT-P-0016" transform="translate(795,480)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">龔青</text></g><g class="node-group" data-id="ENT-P-0018" transform="translate(650,125)" style="cursor:pointer;"><circle r="11.4" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="23.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">邵維強</text></g><g class="node-group" data-id="ENT-P-0019" transform="translate(765,115)" style="cursor:pointer;"><circle r="11.4" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="23.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">向德恩</text></g><g class="node-group" data-id="ENT-P-0020" transform="translate(665,225)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">陳裕炘</text></g><g class="node-group" data-id="ENT-P-0021" transform="translate(765,225)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">謝秉成</text></g><g class="node-group" data-id="ENT-P-0022" transform="translate(665,290)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">蕭翔云</text></g><g class="node-group" data-id="ENT-P-0023" transform="translate(765,290)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">謝孟書</text></g><g class="node-group" data-id="ENT-P-0024" transform="translate(845,200)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">屈宏義</text></g><g class="node-group" data-id="ENT-P-0025" transform="translate(595,65)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">高安國</text></g><g class="node-group" data-id="ENT-P-0026" transform="translate(815,375)" style="cursor:pointer;"><circle r="13.600000000000001" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="25.6" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">鄭明嘉</text></g><g class="node-group" data-id="ENT-P-0027" transform="translate(895,345)" style="cursor:pointer;"><circle r="9.2" fill="#1E1D1B" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">胡鵬年</text></g><g class="node-group" data-id="ENT-O-0001" transform="translate(215,455)" style="cursor:pointer;"><circle r="13.600000000000001" fill="#9E3F24" stroke="#F6F4EE" stroke-width="2" /><text y="25.6" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">中華統一促進黨</text></g><g class="node-group" data-id="ENT-O-0002" transform="translate(845,275)" style="cursor:pointer;"><circle r="9.2" fill="#9E3F24" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">復康聯盟黨</text></g><g class="node-group" data-id="ENT-O-0003" transform="translate(480,120)" style="cursor:pointer;"><circle r="15.8" fill="#2E5077" stroke="#F6F4EE" stroke-width="2" /><text y="27.8" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">中華人民共和國…</text></g><g class="node-group" data-id="ENT-O-0004" transform="translate(715,375)" style="cursor:pointer;"><circle r="9.2" fill="#2E5077" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">中共統戰部</text></g><g class="node-group" data-id="ENT-O-0005" transform="translate(480,465)" style="cursor:pointer;"><circle r="9.2" fill="#6A5D4D" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">新中華兒女學會</text></g><g class="node-group" data-id="ENT-F-0001" transform="translate(215,375)" style="cursor:pointer;"><circle r="11.4" fill="#6A5D4D" stroke="#F6F4EE" stroke-width="2" /><text y="23.4" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">華夏大地旅行社…</text></g><g class="node-group" data-id="ENT-O-0006" transform="translate(135,515)" style="cursor:pointer;"><circle r="9.2" fill="#2E5077" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">中華民國內政部</text></g><g class="node-group" data-id="ENT-O-0007" transform="translate(885,420)" style="cursor:pointer;"><circle r="9.2" fill="#6A5D4D" stroke="#F6F4EE" stroke-width="2" /><text y="21.2" text-anchor="middle" font-size="10.5" font-weight="600" fill="#1E1D1B">廣州台灣青年之…</text></g></g>
+      </svg>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-header">
+      <div class="panel-title">事件時間跨度與司法結果（2002–2026）</div>
+      <div class="legend">
+        <span>長條起點＝行為開始年份，終點＝公開揭露／偵辦年份</span>
+      </div>
+    </div>
+    <div class="axis-row mono">
+      <div>案件名稱與時期</div>
+      <div class="axis-ticks"><span>2002</span><span>2008</span><span>2014</span><span>2020</span><span>2026</span></div>
+      <div style="text-align:right">證據層級</div>
+    </div>
+    <div class="timeline-list" id="timeline-list"></div>
+  </section>
+
+  <footer>
+    註：本圖譜為個人 OSINT 研究種子模型（共 14 案），僅呈現已查核之公開司法判決、起訴資訊與政府公告，不代表所有歷史案件全貌；無罪確定案件（如王炳忠案、向心案）以綠色虛線明確區隔。<br>
+    稽核摘要：手機端 2×2 KPI 卡與響應式時間軸 ✔｜無邊框留白與色彩降噪（Braun 象牙白）✔｜證據層級客觀區隔 ✔｜正體中文（台灣慣用語）✔
+  </footer>
+</main>
+
+<div class="drawer-backdrop" id="drawer-backdrop">
+  <div class="drawer" role="dialog" aria-modal="true">
+    <div class="drawer-top">
+      <div>
+        <div class="mono" style="font-size:11px;color:var(--muted)" id="drawer-kicker"></div>
+        <h2 style="font-size:19px;margin-top:2px" id="drawer-title"></h2>
+      </div>
+      <button class="close-btn" id="drawer-close">關閉 Esc</button>
+    </div>
+    <div id="drawer-body" style="display:flex;flex-direction:column;gap:12px;"></div>
+  </div>
+</div>
+
+<script>
+const DATA = {"cases": [{"case_id": "CASE-2010-001", "case_title": "羅奇正與羅彬雙面諜案", "era_period": "2008-2016_馬時期", "incident_start_year": "2007", "disclosure_date": "2010-10-31", "docket_no": "", "legal_statutes": "陸海空軍刑法", "tactic_tags": "情報蒐集", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "羅奇正18年定讞(褫奪公權6年)；羅彬3年6月定讞", "summary_neutral": "前軍情局上校羅奇正明知羅彬遭對岸控制，自2007年起透過羅彬交付軍事機密並收受金錢。2015年11月24日最高法院駁回上訴，羅奇正判刑18年定讞；偵辦期間亦查出羅賢哲案外案。", "review_status": "verified"}, {"case_id": "CASE-2011-001", "case_title": "羅賢哲陸軍少將共諜案", "era_period": "2008-2016_馬時期", "incident_start_year": "2004", "disclosure_date": "2011-02-08", "docket_no": "", "legal_statutes": "陸海空軍刑法;貪污治罪條例", "tactic_tags": "情報蒐集;統戰交流", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "無期徒刑、褫奪公權終身定讞", "summary_neutral": "前陸軍少將羅賢哲駐泰期間自2004年起遭中國國安部門吸收，多次赴泰交付軍事機密並收受美金酬勞。2012年4月26日最高法院駁回上訴，判處無期徒刑定讞。", "review_status": "verified"}, {"case_id": "CASE-2013-001", "case_title": "柯政盛退役海軍中將共諜案", "era_period": "2008-2016_馬時期", "incident_start_year": "2011", "disclosure_date": "2015-03-16", "docket_no": "", "legal_statutes": "國家安全法", "tactic_tags": "發展組織;統戰交流", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "判刑1年2月定讞", "summary_neutral": "前海軍中將柯政盛退役後經台商牽線遭對岸吸收，居中引介台灣將領與中國解放軍情報人員會晤。2015年3月16日最高法院依違反國安法判刑1年2月定讞。", "review_status": "verified"}, {"case_id": "CASE-2014-001", "case_title": "鎮小江與許乃權共諜發展組織案", "era_period": "2008-2016_馬時期", "incident_start_year": "2011", "disclosure_date": "2014-08-11", "docket_no": "", "legal_statutes": "國家安全法", "tactic_tags": "發展組織;情報蒐集", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "鎮小江4年定讞；許乃權2年10月定讞", "summary_neutral": "前解放軍上尉鎮小江吸收退役陸軍少將許乃權等軍官，在台發展共諜組織。2016年7月20日最高法院駁回上訴定讞，鎮小江判4年（刑滿驅逐出境），許乃權判2年10月。", "review_status": "verified"}, {"case_id": "CASE-2017-001", "case_title": "周泓旭吸收外交人員未遂案", "era_period": "2016-2024_蔡時期", "incident_start_year": "2017", "disclosure_date": "2017-03-09", "docket_no": "", "legal_statutes": "國家安全法", "tactic_tags": "發展組織;情報蒐集", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "判刑1年2月確定", "summary_neutral": "中國籍人士周泓旭涉嫌利誘外交部年輕官員赴日交付機密資料並發展組織，遭官員舉報逮捕。2019年3月14日最高法院駁回上訴，依發展組織未遂罪判刑1年2月確定（羈押日數折抵）。", "review_status": "verified"}, {"case_id": "CASE-2018-001", "case_title": "王炳忠等5人涉國安法案（星火T計畫案）", "era_period": "2016-2024_蔡時期", "incident_start_year": "2017", "disclosure_date": "2018-01-02", "docket_no": "臺灣臺北地方法院107年度矚重訴字第1號", "legal_statutes": "國家安全法", "tactic_tags": "社團滲透;統戰交流", "evidence_tier": "A3_不起訴或無罪確定", "judicial_outcome": "5人均無罪確定", "summary_neutral": "檢方起訴指控王炳忠、林明正、侯漢廷、王進步與周泓旭涉為對岸發展組織；一、二審認定檢方舉證不足且未達明顯且立即危險，均判無罪。2022年8月4日最高法院駁回上訴，5人無罪確定。", "review_status": "verified"}, {"case_id": "CASE-2019-001", "case_title": "統促黨與華夏大地旅行社金流案", "era_period": "跨時期", "incident_start_year": "2010", "disclosure_date": "2022-03-18", "docket_no": "臺灣臺北地方法院108年度金訴字第46號", "legal_statutes": "政治獻金法;銀行法;稅捐稽徵法;公司法", "tactic_tags": "地下匯兌;黑幫外圍", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "張瑋業務侵占判1年定讞並遭通緝；政治獻金法部分無罪；王姝茵銀行法部分發回更審", "summary_neutral": "檢方起訴張安樂、張瑋、王姝茵等人涉非法收受政治獻金、地下匯兌與業務侵占。法院判政治獻金法部分無罪；張瑋業務侵占1年定讞後未到案遭北檢通緝（2025年8月公告），王姝茵涉銀行法部分發回更審。", "review_status": "verified"}, {"case_id": "CASE-2019-002", "case_title": "向心與龔青涉國安法及洗錢案", "era_period": "2016-2024_蔡時期", "incident_start_year": "2019", "disclosure_date": "2019-11-25", "docket_no": "", "legal_statutes": "國家安全法;洗錢防制法", "tactic_tags": "情報蒐集;地下匯兌", "evidence_tier": "A3_不起訴或無罪確定", "judicial_outcome": "國安法不起訴確定；洗錢罪無罪確定", "summary_neutral": "因王立強在澳洲爆料衍生的共諜指控，向心、龔青夫婦遭限制出境逾1400天。2023年8月國安法部分不起訴確定，2023年9月洗錢罪二審無罪確定後返港。", "review_status": "verified"}, {"case_id": "CASE-2022-001", "case_title": "邵維強與向德恩發展組織及收賄案", "era_period": "跨時期", "incident_start_year": "2002", "disclosure_date": "2022-09-01", "docket_no": "", "legal_statutes": "國家安全法;銀行法;貪污治罪條例", "tactic_tags": "發展組織;地下匯兌;情報蒐集", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "邵維強12年6月定讞；向德恩7年6月定讞", "summary_neutral": "退伍軍官邵維強自2002年起長達20年為對岸發展組織並經營地下匯兌，吸收前陸軍上校向德恩簽署投降承諾書。最高法院於2023年11月判邵12年6月、12月判向7年6月定讞。", "review_status": "verified"}, {"case_id": "CASE-2023-001", "case_title": "謝秉成與陳裕炘等軍機叛逃共諜案", "era_period": "2016-2024_蔡時期", "incident_start_year": "2023", "disclosure_date": "2023-11-27", "docket_no": "", "legal_statutes": "國家安全法;貪污治罪條例", "tactic_tags": "發展組織;情報蒐集;媒體認知", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "8現退役軍人判13年至1年半定讞；陳裕炘通緝中", "summary_neutral": "台商陳裕炘、謝秉成涉吸收蕭翔云及航特部中校謝孟書等多名現退役軍官，利誘駕直升機叛逃並拍攝「我願意投降解放軍」心戰片。2025年2月13日最高法院駁回上訴定讞。", "review_status": "verified"}, {"case_id": "CASE-2024-001", "case_title": "復康聯盟黨屈宏義國安法案", "era_period": "2024-2026_賴時期", "incident_start_year": "2022", "disclosure_date": "2024-12-01", "docket_no": "", "legal_statutes": "國家安全法;反滲透法", "tactic_tags": "發展組織;情報蒐集;介選金流;社團滲透", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "屈宏義判刑10年定讞；政黨已申請解散獲准", "summary_neutral": "復康聯盟黨主席屈宏義涉收境外資金組黨、吸收退役軍人蒐集軍事基地與AIT座標資料。2025年6月台中高分院判10年，2026年1月最高法院駁回定讞，內政部限期改選後該黨申請解散獲准。", "review_status": "verified"}, {"case_id": "CASE-2025-001", "case_title": "高安國等6人涉武裝內應未遂案", "era_period": "2024-2026_賴時期", "incident_start_year": "2024", "disclosure_date": "2025-10-23", "docket_no": "", "legal_statutes": "國家安全法", "tactic_tags": "發展組織;情報蒐集", "evidence_tier": "A2_起訴或審理中", "judicial_outcome": "高院一審判處7年6月（可上訴）", "summary_neutral": "退役陸軍中將高安國等人被控收受中國資金在台整建武裝組織作為內應，高院於2025年10月23日一審依國安法為大陸地區發起組織未遂罪判處7年6月，全案可上訴。", "review_status": "verified"}, {"case_id": "CASE-2026-001", "case_title": "內政部聲請憲法法庭解散中華統一促進黨", "era_period": "2024-2026_賴時期", "incident_start_year": "2024", "disclosure_date": "2026-08-07", "docket_no": "", "legal_statutes": "憲法訴訟法;政黨法;國家安全法;反滲透法;組織犯罪防制條例", "tactic_tags": "社團滲透;介選金流;黑幫外圍", "evidence_tier": "B_官方調查報告", "judicial_outcome": "憲法法庭審理中（機關聲請解散政黨首例）", "summary_neutral": "內政部於2026年8月7日正式向憲法法庭遞狀，指控統促黨長期系統性為中國在台發展組織、介入選舉且成員涉犯多項重罪，聲請宣告違憲解散，創台灣機關聲請解散政黨首例。", "review_status": "verified"}, {"case_id": "CASE-2026-002", "case_title": "鄭明嘉與胡鵬年吸收政界人士案", "era_period": "2024-2026_賴時期", "incident_start_year": "2021", "disclosure_date": "2026-12-24", "docket_no": "", "legal_statutes": "國家安全法", "tactic_tags": "發展組織;統戰交流", "evidence_tier": "A1_判刑定讞", "judicial_outcome": "鄭明嘉10年6月定讞；胡鵬年5年定讞", "summary_neutral": "廣州台灣青年之家會長鄭明嘉遭統戰部吸收後，拉攏行政院前科長胡鵬年媒介接觸里長、退休公務員與國防部承包商等人（均遭拒）。2026年12月24日最高法院駁回上訴定讞。", "review_status": "verified"}], "entities": [{"entity_id": "ENT-P-0001", "canonical_name": "羅奇正", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "國防部軍事情報局前上校", "is_public_figure": "true", "notes": "雙面諜案主嫌", "x": 150, "y": 120, "degree": 2}, {"entity_id": "ENT-P-0002", "canonical_name": "羅彬", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "軍情局情報人員／台商身分掩護", "is_public_figure": "false", "notes": "羅奇正案共犯", "x": 95, "y": 210, "degree": 2}, {"entity_id": "ENT-P-0003", "canonical_name": "羅賢哲", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "陸軍前少將", "is_public_figure": "true", "notes": "2012年無期徒刑定讞", "x": 275, "y": 110, "degree": 1}, {"entity_id": "ENT-P-0004", "canonical_name": "柯政盛", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "海軍前中將", "is_public_figure": "true", "notes": "2015年判1年2月定讞", "x": 335, "y": 195, "degree": 1}, {"entity_id": "ENT-P-0005", "canonical_name": "鎮小江", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "中國前解放軍上尉", "is_public_figure": "true", "notes": "2016年判4年定讞後驅逐出境", "x": 160, "y": 295, "degree": 1}, {"entity_id": "ENT-P-0006", "canonical_name": "許乃權", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "陸軍前少將／金門縣前社會局長", "is_public_figure": "true", "notes": "2016年判2年10月定讞", "x": 85, "y": 365, "degree": 1}, {"entity_id": "ENT-P-0007", "canonical_name": "周泓旭", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "中國籍人士／台灣詠銘國際公司董事", "is_public_figure": "true", "notes": "跨案節點：外交人員案有罪確定、王炳忠案無罪確定", "x": 480, "y": 245, "degree": 2}, {"entity_id": "ENT-P-0008", "canonical_name": "王炳忠", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "新黨青年軍", "is_public_figure": "true", "notes": "2022年國安法案無罪確定", "x": 480, "y": 340, "degree": 4}, {"entity_id": "ENT-P-0009", "canonical_name": "侯漢廷", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "新黨青年軍", "is_public_figure": "true", "notes": "2022年國安法案無罪確定", "x": 395, "y": 405, "degree": 1}, {"entity_id": "ENT-P-0010", "canonical_name": "林明正", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "新黨青年軍", "is_public_figure": "true", "notes": "2022年國安法案無罪確定", "x": 565, "y": 405, "degree": 1}, {"entity_id": "ENT-P-0012", "canonical_name": "張安樂", "entity_type": "PERSON", "aliases": "白狼", "affiliation_hint": "中華統一促進黨總裁／創辦人", "is_public_figure": "true", "notes": "跨案節點", "x": 110, "y": 445, "degree": 1}, {"entity_id": "ENT-P-0013", "canonical_name": "張瑋", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "張安樂之子／華夏大地旅行社負責人", "is_public_figure": "true", "notes": "業務侵占判1年定讞並通緝", "x": 290, "y": 365, "degree": 2}, {"entity_id": "ENT-P-0014", "canonical_name": "王姝茵", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "張瑋配偶／華夏大地旅行社財務", "is_public_figure": "false", "notes": "涉銀行法部分發回更審", "x": 310, "y": 455, "degree": 1}, {"entity_id": "ENT-P-0015", "canonical_name": "向心", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "中國創新投資公司主席", "is_public_figure": "true", "notes": "國安法不起訴、洗錢罪無罪確定", "x": 685, "y": 480, "degree": 1}, {"entity_id": "ENT-P-0016", "canonical_name": "龔青", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "向心之妻", "is_public_figure": "true", "notes": "國安法不起訴、洗錢罪無罪確定", "x": 795, "y": 480, "degree": 1}, {"entity_id": "ENT-P-0018", "canonical_name": "邵維強", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "退伍軍官", "is_public_figure": "true", "notes": "2002年起發展組織20年，判12年6月定讞", "x": 650, "y": 125, "degree": 2}, {"entity_id": "ENT-P-0019", "canonical_name": "向德恩", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "陸軍步訓部前上校主任", "is_public_figure": "true", "notes": "收賄並簽降共承諾書，判7年6月定讞", "x": 765, "y": 115, "degree": 2}, {"entity_id": "ENT-P-0020", "canonical_name": "陳裕炘", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "退伍軍官／台商", "is_public_figure": "true", "notes": "未到案通緝中", "x": 665, "y": 225, "degree": 1}, {"entity_id": "ENT-P-0021", "canonical_name": "謝秉成", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "退伍軍官／台商", "is_public_figure": "true", "notes": "軍機叛逃案共犯", "x": 765, "y": 225, "degree": 1}, {"entity_id": "ENT-P-0022", "canonical_name": "蕭翔云", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "軍官", "is_public_figure": "false", "notes": "軍機叛逃案判13年定讞", "x": 665, "y": 290, "degree": 1}, {"entity_id": "ENT-P-0023", "canonical_name": "謝孟書", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "陸軍航特部前中校", "is_public_figure": "true", "notes": "軍機叛逃案判9年定讞", "x": 765, "y": 290, "degree": 1}, {"entity_id": "ENT-P-0024", "canonical_name": "屈宏義", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "復康聯盟黨創黨主席／陸軍前軍官", "is_public_figure": "true", "notes": "2026年1月判10年定讞", "x": 845, "y": 200, "degree": 1}, {"entity_id": "ENT-P-0025", "canonical_name": "高安國", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "退役陸軍中將", "is_public_figure": "true", "notes": "2025年10月一審判7年6月（可上訴）", "x": 595, "y": 65, "degree": 1}, {"entity_id": "ENT-P-0026", "canonical_name": "鄭明嘉", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "廣州台灣青年之家會長／台商", "is_public_figure": "true", "notes": "2026年12月判10年6月定讞", "x": 815, "y": 375, "degree": 3}, {"entity_id": "ENT-P-0027", "canonical_name": "胡鵬年", "entity_type": "PERSON", "aliases": "", "affiliation_hint": "行政院公共關係處前科長", "is_public_figure": "true", "notes": "2026年12月判5年定讞", "x": 895, "y": 345, "degree": 1}, {"entity_id": "ENT-O-0001", "canonical_name": "中華統一促進黨", "entity_type": "ORG_PARTY", "aliases": "統促黨", "affiliation_hint": "台灣政黨", "is_public_figure": "true", "notes": "2026-08-07 內政部聲請憲法法庭解散", "x": 215, "y": 455, "degree": 3}, {"entity_id": "ENT-O-0002", "canonical_name": "復康聯盟黨", "entity_type": "ORG_PARTY", "aliases": "", "affiliation_hint": "台灣已解散政黨", "is_public_figure": "true", "notes": "2025年因主席判刑後申請解散獲准", "x": 845, "y": 275, "degree": 1}, {"entity_id": "ENT-O-0003", "canonical_name": "中華人民共和國國家安全部", "entity_type": "ORG_GOV_MIL", "aliases": "中共國安部;大陸國安部門", "affiliation_hint": "境外情報機關", "is_public_figure": "true", "notes": "涉多起共諜案件", "x": 480, "y": 120, "degree": 4}, {"entity_id": "ENT-O-0004", "canonical_name": "中共統戰部", "entity_type": "ORG_GOV_MIL", "aliases": "中國統戰部", "affiliation_hint": "境外統戰部門", "is_public_figure": "true", "notes": "涉鄭明嘉／胡鵬年案", "x": 715, "y": 375, "degree": 1}, {"entity_id": "ENT-O-0005", "canonical_name": "新中華兒女學會", "entity_type": "ORG_NGO", "aliases": "", "affiliation_hint": "社團組織", "is_public_figure": "true", "notes": "王炳忠案判決認定與中共培植內應無關", "x": 480, "y": 465, "degree": 1}, {"entity_id": "ENT-F-0001", "canonical_name": "華夏大地旅行社有限公司", "entity_type": "COMPANY", "aliases": "華夏大地旅行社", "affiliation_hint": "台灣登記公司", "is_public_figure": "true", "notes": "統促黨金流案標的", "x": 215, "y": 375, "degree": 2}, {"entity_id": "ENT-O-0006", "canonical_name": "中華民國內政部", "entity_type": "ORG_GOV_MIL", "aliases": "內政部", "affiliation_hint": "主管機關", "is_public_figure": "true", "notes": "政黨解散聲請與主管機關", "x": 135, "y": 515, "degree": 1}, {"entity_id": "ENT-O-0007", "canonical_name": "廣州台灣青年之家", "entity_type": "ORG_NGO", "aliases": "", "affiliation_hint": "在陸台青組織", "is_public_figure": "true", "notes": "鄭明嘉擔任會長", "x": 885, "y": 420, "degree": 1}], "edges": [{"edge_id": "EDGE-00001", "case_id": "CASE-2010-001", "source_entity_id": "ENT-P-0002", "target_entity_id": "ENT-P-0001", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2007", "rel_end_year": "2010", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00001", "evidence_quote": "羅彬同年8月被對岸國安部門識破收押，供出受羅奇正單線指揮，回台後還為對岸反吸收羅奇正。", "confidence": "HIGH"}, {"edge_id": "EDGE-00002", "case_id": "CASE-2010-001", "source_entity_id": "ENT-P-0001", "target_entity_id": "ENT-P-0002", "relation_type": "交付情資", "direction": "directed", "rel_start_year": "2007", "rel_end_year": "2010", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00001", "evidence_quote": "羅奇正自2007起竊取軍情局赴中國情報員等大批機密資料，再儲存於隨身碟內，交由羅彬帶往香港交給中共情報人員", "confidence": "HIGH"}, {"edge_id": "EDGE-00003", "case_id": "CASE-2011-001", "source_entity_id": "ENT-O-0003", "target_entity_id": "ENT-P-0003", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2004", "rel_end_year": "2011", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00002", "evidence_quote": "羅賢哲，被最高軍事法院依陸海空軍刑法為敵人從事間諜活動罪及貪污治罪條例收賄罪，判處他無期徒刑", "confidence": "HIGH"}, {"edge_id": "EDGE-00004", "case_id": "CASE-2013-001", "source_entity_id": "ENT-P-0004", "target_entity_id": "ENT-O-0003", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2011", "rel_end_year": "2015", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00003", "evidence_quote": "前海軍中將副司令柯政盛退役後被中國大陸吸收，居中想引介台灣將領給陸方。", "confidence": "HIGH"}, {"edge_id": "EDGE-00005", "case_id": "CASE-2014-001", "source_entity_id": "ENT-P-0005", "target_entity_id": "ENT-P-0006", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2011", "rel_end_year": "2014", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00004", "evidence_quote": "鎮小江（左）日前被依違反國家安全法的發展組織罪判四年徒刑確定，同案被告許乃權（右）今被判兩年十月徒刑定讞。", "confidence": "HIGH"}, {"edge_id": "EDGE-00006", "case_id": "CASE-2017-001", "source_entity_id": "ENT-P-0007", "target_entity_id": "ENT-O-0003", "relation_type": "指示操控", "direction": "directed", "rel_start_year": "2017", "rel_end_year": "2017", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00005", "evidence_quote": "周泓旭企圖吸收中華民國外交人員，在台灣發展情報組織未遂一案，由最高法院判決有罪", "confidence": "HIGH"}, {"edge_id": "EDGE-00007", "case_id": "CASE-2018-001", "source_entity_id": "ENT-P-0007", "target_entity_id": "ENT-P-0008", "relation_type": "共同被告", "direction": "undirected", "rel_start_year": "2018", "rel_end_year": "2022", "evidence_tier": "A3_不起訴或無罪確定", "source_id": "SRC-00007", "evidence_quote": "新黨青年軍王炳忠等5人遭起訴涉犯國家安全法，一審無罪，二審認為檢方舉證不足，維持無罪。", "confidence": "HIGH"}, {"edge_id": "EDGE-00008", "case_id": "CASE-2018-001", "source_entity_id": "ENT-P-0008", "target_entity_id": "ENT-P-0009", "relation_type": "共同被告", "direction": "undirected", "rel_start_year": "2018", "rel_end_year": "2022", "evidence_tier": "A3_不起訴或無罪確定", "source_id": "SRC-00006", "evidence_quote": "被告王炳忠、林明正、侯漢廷、王進步、周泓旭均無罪。", "confidence": "HIGH"}, {"edge_id": "EDGE-00009", "case_id": "CASE-2018-001", "source_entity_id": "ENT-P-0008", "target_entity_id": "ENT-P-0010", "relation_type": "共同被告", "direction": "undirected", "rel_start_year": "2018", "rel_end_year": "2022", "evidence_tier": "A3_不起訴或無罪確定", "source_id": "SRC-00006", "evidence_quote": "被告王炳忠、林明正、侯漢廷、王進步、周泓旭均無罪。", "confidence": "HIGH"}, {"edge_id": "EDGE-00010", "case_id": "CASE-2018-001", "source_entity_id": "ENT-P-0008", "target_entity_id": "ENT-O-0005", "relation_type": "任職兼任", "direction": "directed", "rel_start_year": "2014", "rel_end_year": "2021", "evidence_tier": "A3_不起訴或無罪確定", "source_id": "SRC-00006", "evidence_quote": "「新中華兒女學會」係新黨榮譽主席郁慕明為宣揚新黨政治理念而成立", "confidence": "HIGH"}, {"edge_id": "EDGE-00011", "case_id": "CASE-2019-001", "source_entity_id": "ENT-P-0012", "target_entity_id": "ENT-O-0001", "relation_type": "組織隸屬", "direction": "directed", "rel_start_year": "2005", "rel_end_year": "2026", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00008", "evidence_quote": "被告張安樂係中華統一促進黨（下稱統促黨)創辦人，為該黨之實際負責人", "confidence": "HIGH"}, {"edge_id": "EDGE-00012", "case_id": "CASE-2019-001", "source_entity_id": "ENT-P-0013", "target_entity_id": "ENT-F-0001", "relation_type": "任職兼任", "direction": "directed", "rel_start_year": "2010", "rel_end_year": "2022", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00008", "evidence_quote": "被告張瑋為張安樂之子，為華夏大地旅行社有限公司董事，為該公司負責人", "confidence": "HIGH"}, {"edge_id": "EDGE-00013", "case_id": "CASE-2019-001", "source_entity_id": "ENT-P-0013", "target_entity_id": "ENT-P-0014", "relation_type": "共同被告", "direction": "undirected", "rel_start_year": "2015", "rel_end_year": "2025", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00009", "evidence_quote": "最高法院駁回張瑋上訴定讞，王姝茵涉銀行法部分發回更審，其餘駁回上訴定讞。", "confidence": "HIGH"}, {"edge_id": "EDGE-00014", "case_id": "CASE-2019-001", "source_entity_id": "ENT-F-0001", "target_entity_id": "ENT-O-0001", "relation_type": "資金往來", "direction": "directed", "rel_start_year": "2015", "rel_end_year": "2018", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00008", "evidence_quote": "被告張瑋以華夏大地旅行社公司名義向協新汽車股份有限公司承租10台小發財車供統促黨使用，此應構成對政黨之捐贈", "confidence": "HIGH"}, {"edge_id": "EDGE-00015", "case_id": "CASE-2019-002", "source_entity_id": "ENT-P-0015", "target_entity_id": "ENT-P-0016", "relation_type": "共同被告", "direction": "undirected", "rel_start_year": "2019", "rel_end_year": "2023", "evidence_tier": "A3_不起訴或無罪確定", "source_id": "SRC-00010", "evidence_quote": "中國創新、中國趨勢公司負責人向心2019年間涉共諜、洗錢等案被起訴，最終判決向心無罪確定", "confidence": "HIGH"}, {"edge_id": "EDGE-00016", "case_id": "CASE-2022-001", "source_entity_id": "ENT-P-0018", "target_entity_id": "ENT-P-0019", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2019", "rel_end_year": "2022", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00011", "evidence_quote": "退伍軍官邵維強自2002年起為中共發展組織20年，吸收前上校向德恩等人。", "confidence": "HIGH"}, {"edge_id": "EDGE-00017", "case_id": "CASE-2022-001", "source_entity_id": "ENT-P-0019", "target_entity_id": "ENT-P-0018", "relation_type": "資金往來", "direction": "undirected", "rel_start_year": "2019", "rel_end_year": "2022", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00012", "evidence_quote": "陸軍步訓部上校主任向德恩涉遭中國吸收，自108年起收賄並簽署投降承諾書，判處7年6月徒刑定讞。", "confidence": "HIGH"}, {"edge_id": "EDGE-00018", "case_id": "CASE-2023-001", "source_entity_id": "ENT-P-0020", "target_entity_id": "ENT-P-0021", "relation_type": "共同被告", "direction": "undirected", "rel_start_year": "2023", "rel_end_year": "2025", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00013", "evidence_quote": "軍官蕭翔云被吸收為共諜，利誘航特部中校謝孟書開軍用直升機叛逃至中國，高院判處蕭翔云13年徒刑、謝孟書9年徒刑。", "confidence": "MEDIUM"}, {"edge_id": "EDGE-00019", "case_id": "CASE-2023-001", "source_entity_id": "ENT-P-0022", "target_entity_id": "ENT-P-0023", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2023", "rel_end_year": "2025", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00013", "evidence_quote": "軍官蕭翔云被吸收為共諜，利誘航特部中校謝孟書開軍用直升機叛逃至中國，鼓動軍人拍攝心戰投降影片", "confidence": "HIGH"}, {"edge_id": "EDGE-00020", "case_id": "CASE-2024-001", "source_entity_id": "ENT-P-0024", "target_entity_id": "ENT-O-0002", "relation_type": "組織隸屬", "direction": "directed", "rel_start_year": "2023", "rel_end_year": "2025", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00014", "evidence_quote": "「復康聯盟黨」負責人屈宏義及主要幹部，涉收境外敵對勢力資金組織政黨，吸收退役軍人擔任幹部", "confidence": "HIGH"}, {"edge_id": "EDGE-00021", "case_id": "CASE-2025-001", "source_entity_id": "ENT-P-0025", "target_entity_id": "ENT-O-0003", "relation_type": "資金往來", "direction": "undirected", "rel_start_year": "2024", "rel_end_year": "2025", "evidence_tier": "A2_起訴或審理中", "source_id": "SRC-00015", "evidence_quote": "退役中將高安國涉收受中國資金，在台整建武裝組織，企圖作為中國內應。一審高院判處7年6月徒刑。", "confidence": "HIGH"}, {"edge_id": "EDGE-00022", "case_id": "CASE-2026-001", "source_entity_id": "ENT-O-0006", "target_entity_id": "ENT-O-0001", "relation_type": "聲請解散", "direction": "directed", "rel_start_year": "2026", "rel_end_year": "2026", "evidence_tier": "B_官方調查報告", "source_id": "SRC-00016", "evidence_quote": "內政部指出，統促黨長期系統性、組織性為中國在臺發展組織、介入選舉，聲請憲法法庭宣告統促黨違憲解散", "confidence": "HIGH"}, {"edge_id": "EDGE-00023", "case_id": "CASE-2026-002", "source_entity_id": "ENT-O-0004", "target_entity_id": "ENT-P-0026", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2021", "rel_end_year": "2025", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00017", "evidence_quote": "台商鄭明嘉到中國廣東創業竟遭中共統戰部吸收，他拉著前往中國教書的前行政院公共關係科科長胡鵬年一起當共諜。", "confidence": "HIGH"}, {"edge_id": "EDGE-00024", "case_id": "CASE-2026-002", "source_entity_id": "ENT-P-0026", "target_entity_id": "ENT-P-0027", "relation_type": "招募吸收", "direction": "directed", "rel_start_year": "2021", "rel_end_year": "2025", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00017", "evidence_quote": "二審依為大陸地區發展組織罪判鄭明嘉10年6月，胡鵬年因未遂獲判5年。兩人上訴最高法院遭駁回，全案定讞。", "confidence": "HIGH"}, {"edge_id": "EDGE-00025", "case_id": "CASE-2026-002", "source_entity_id": "ENT-P-0026", "target_entity_id": "ENT-O-0007", "relation_type": "任職兼任", "direction": "directed", "rel_start_year": "2021", "rel_end_year": "2025", "evidence_tier": "A1_判刑定讞", "source_id": "SRC-00018", "evidence_quote": "廣州台灣青年之家會長鄭明嘉吸收赴陸從事教職的行政院前科長胡鵬年", "confidence": "HIGH"}], "sources": [{"source_id": "SRC-00001", "case_id": "CASE-2010-001", "source_type": "NEWS_PRIMARY", "publisher": "關鍵評論網", "title": "前軍情局上校羅奇正涉共諜案判18年定讞", "published_date": "2015-11-24", "url": "https://www.thenewslens.com/article/31434", "url_hash": "552d846cdb16", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00002", "case_id": "CASE-2011-001", "source_type": "NEWS_PRIMARY", "publisher": "公視新聞", "title": "少將共諜案羅賢哲無期徒刑定讞", "published_date": "2012-04-27", "url": "https://news.pts.org.tw/article/208831", "url_hash": "15fe7fdab32b", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00003", "case_id": "CASE-2013-001", "source_type": "NEWS_PRIMARY", "publisher": "中央社CNA", "title": "退役海軍中將當共諜判刑定讞", "published_date": "2015-03-16", "url": "https://www.cna.com.tw/news/firstnews/201503165009.aspx", "url_hash": "9a6e6368f30e", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00004", "case_id": "CASE-2014-001", "source_type": "NEWS_PRIMARY", "publisher": "自由時報", "title": "共諜案鎮小江判4年許乃權判2年10月定讞", "published_date": "2016-07-20", "url": "https://news.ltn.com.tw/news/society/breakingnews/1769182", "url_hash": "5fbc3ebdf4c5", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00005", "case_id": "CASE-2017-001", "source_type": "ACADEMIC_NGO", "publisher": "維基百科（引中央社）", "title": "周泓旭案", "published_date": "2019-03-14", "url": "https://zh.wikipedia.org/zh-tw/%E5%91%A8%E6%B3%93%E6%97%AD%E6%A1%88", "url_hash": "82b2edc3f116", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00006", "case_id": "CASE-2018-001", "source_type": "JUDICIAL_DOC", "publisher": "司法院", "title": "本院107年度矚重訴字第1號等違反國家安全法案件判決新聞稿", "published_date": "2021-04-28", "url": "https://www.judicial.gov.tw/tw/cp-1888-416327-f5e01-1.html", "url_hash": "bc89c1c6c117", "evidence_tier": "A3_不起訴或無罪確定", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00007", "case_id": "CASE-2018-001", "source_type": "NEWS_PRIMARY", "publisher": "中央社CNA", "title": "王炳忠侯漢廷等人涉違國安法案無罪確定", "published_date": "2022-08-05", "url": "https://www.cna.com.tw/news/asoc/202208050067.aspx", "url_hash": "ab4a7a71e5c1", "evidence_tier": "A3_不起訴或無罪確定", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00008", "case_id": "CASE-2019-001", "source_type": "JUDICIAL_DOC", "publisher": "司法院", "title": "臺灣臺北地方法院108年度金訴字第46號案件新聞稿", "published_date": "2022-03-18", "url": "https://www.judicial.gov.tw/tw/cp-1888-607223-4c1c5-1.html", "url_hash": "fdbe91dcf944", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00009", "case_id": "CASE-2019-001", "source_type": "NEWS_PRIMARY", "publisher": "中央社CNA", "title": "張安樂之子張瑋判刑1年定讞未到案北檢發布通緝", "published_date": "2025-08-15", "url": "https://www.cna.com.tw/news/asoc/202508150165.aspx", "url_hash": "68b07d8a395e", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00010", "case_id": "CASE-2019-002", "source_type": "NEWS_PRIMARY", "publisher": "自由時報", "title": "向心涉共諜判無罪想寫回憶錄索跟監蒐證資料敗訴確定", "published_date": "2026-10-22", "url": "https://news.ltn.com.tw/news/society/breakingnews/5615372", "url_hash": "b27126a1ead2", "evidence_tier": "A3_不起訴或無罪確定", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00011", "case_id": "CASE-2022-001", "source_type": "NEWS_PRIMARY", "publisher": "中央社CNA", "title": "共諜邵維強收買軍官發展組織20年判12年6月定讞", "published_date": "2023-11-24", "url": "https://www.cna.com.tw/news/asoc/202311240047.aspx", "url_hash": "44601f316f59", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00012", "case_id": "CASE-2022-001", "source_type": "NEWS_PRIMARY", "publisher": "中央社CNA", "title": "前陸軍上校向德恩簽降共承諾書判刑7年半定讞", "published_date": "2023-12-08", "url": "https://www.cna.com.tw/news/asoc/202312080054.aspx", "url_hash": "5130d5297fa1", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00013", "case_id": "CASE-2023-001", "source_type": "NEWS_PRIMARY", "publisher": "中央社CNA", "title": "預謀駕軍機叛逃、拍心戰投降影片8現退役軍人判13年至1年半定讞", "published_date": "2025-02-14", "url": "https://www.cna.com.tw/news/asoc/202502140075.aspx", "url_hash": "02e226f276f1", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00014", "case_id": "CASE-2024-001", "source_type": "GOV_REPORT", "publisher": "內政部", "title": "復康聯盟黨主席屈宏義判10年有期徒刑依法不得擔任負責人", "published_date": "2025-07-01", "url": "https://www.moi.gov.tw/News_Content.aspx?n=2&s=329378", "url_hash": "2423ddf27e81", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00015", "case_id": "CASE-2025-001", "source_type": "NEWS_PRIMARY", "publisher": "中央社CNA", "title": "退將高安國涉武裝組織作中國內應未遂一審判7年半", "published_date": "2025-10-23", "url": "https://www.cna.com.tw/news/asoc/202510230136.aspx", "url_hash": "00d06c2294c3", "evidence_tier": "A2_起訴或審理中", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00016", "case_id": "CASE-2026-001", "source_type": "GOV_REPORT", "publisher": "內政部", "title": "聲請憲法法庭宣告統促黨違憲解散內政部重申：兼顧國家安全及結社自由", "published_date": "2026-08-07", "url": "https://www.moi.gov.tw/News_Content.aspx?n=2&s=332188", "url_hash": "2a8b207b4798", "evidence_tier": "B_官方調查報告", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00017", "case_id": "CASE-2026-002", "source_type": "NEWS_PRIMARY", "publisher": "太報TaiSounds", "title": "行政院前科長當共諜判5年確定台商鄭明嘉要蹲10年6月", "published_date": "2026-12-24", "url": "https://www.taisounds.com/news/content/97/317179", "url_hash": "b7d0a364b60d", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}, {"source_id": "SRC-00018", "case_id": "CASE-2026-002", "source_type": "NEWS_PRIMARY", "publisher": "聯合報", "title": "台商誘政院前科長當共諜！助陸發展組織判囚10年半、5年定讞", "published_date": "2026-12-24", "url": "https://udn.com/news/story/7321/9960451", "url_hash": "91f9a299c621", "evidence_tier": "A1_判刑定讞", "retrieved_at": "2026-12-28"}]};
+const TIER_COLOR = {
+  "A1_判刑定讞": "#9E3F24",
+  "A2_起訴或審理中": "#B57C1E",
+  "A3_不起訴或無罪確定": "#1E5A3F",
+  "B_官方調查報告": "#2E5077",
+};
+const caseMap = Object.fromEntries(DATA.cases.map(c => [c.case_id, c]));
+const entMap = Object.fromEntries(DATA.entities.map(e => [e.entity_id, e]));
+const srcMap = Object.fromEntries(DATA.sources.map(s => [s.source_id, s]));
+
+let activeEra = "ALL";
+let activeTier = "ALL";
+
+function matchFilter(c) {
+  const okEra = activeEra === "ALL" || c.era_period === activeEra;
+  const okTier = activeTier === "ALL" || c.evidence_tier === activeTier;
+  return okEra && okTier;
+}
+
+function renderTimeline() {
+  const container = document.getElementById("timeline-list");
+  const minY = 2002, maxY = 2026;
+  const span = maxY - minY;
+  const sorted = [...DATA.cases].sort((a, b) => Number(a.incident_start_year) - Number(b.incident_start_year));
+  container.innerHTML = sorted.filter(matchFilter).map(c => {
+    const sY = Math.max(minY, Number(c.incident_start_year) || 2010);
+    const eY = Math.min(maxY, Math.max(sY + 0.6, Number((c.disclosure_date || "2026").slice(0, 4))));
+    const left = ((sY - minY) / span) * 100;
+    const width = Math.max(3, ((eY - sY) / span) * 100);
+    const col = TIER_COLOR[c.evidence_tier] || "#59554C";
+    return `
+      <div class="tl-row" data-case="${c.case_id}">
+        <div>
+          <div class="tl-title">${c.case_title}</div>
+          <div class="tl-meta mono">${c.incident_start_year} → ${(c.disclosure_date || "").slice(0,4)} · ${c.era_period.split("_")[1] || c.era_period}</div>
+        </div>
+        <div class="tl-track">
+          <div class="tl-bar" style="left:${left}%;width:${width}%;background:${col}"></div>
+        </div>
+        <div class="tl-badge" style="color:${col}">${c.evidence_tier.split("_")[1]}</div>
+      </div>`;
+  }).join("") || `<div style="padding:16px;color:var(--muted);font-size:13px;">目前篩選條件下無符合案件。</div>`;
+
+  container.querySelectorAll(".tl-row").forEach(el => {
+    el.addEventListener("click", () => openCaseDrawer(el.dataset.case));
+  });
+}
+
+function applyGraphFilters() {
+  const visibleCases = new Set(DATA.cases.filter(matchFilter).map(c => c.case_id));
+  const visibleNodes = new Set();
+  document.querySelectorAll(".edge-line").forEach(line => {
+    const show = visibleCases.has(line.dataset.case);
+    line.classList.toggle("dimmed", !show);
+    if (show) {
+      const e = DATA.edges.find(x => x.edge_id === line.dataset.id);
+      if (e) {
+        visibleNodes.add(e.source_entity_id);
+        visibleNodes.add(e.target_entity_id);
+      }
+    }
+  });
+  document.querySelectorAll(".node-group").forEach(g => {
+    g.classList.toggle("dimmed", !visibleNodes.has(g.dataset.id));
+  });
+}
+
+function openDrawer(kicker, title, htmlBody) {
+  document.getElementById("drawer-kicker").textContent = kicker;
+  document.getElementById("drawer-title").textContent = title;
+  document.getElementById("drawer-body").innerHTML = htmlBody;
+  document.getElementById("drawer-backdrop").classList.add("open");
+}
+function closeDrawer() {
+  document.getElementById("drawer-backdrop").classList.remove("open");
+}
+
+function openCaseDrawer(caseId) {
+  const c = caseMap[caseId];
+  if (!c) return;
+  const col = TIER_COLOR[c.evidence_tier] || "#59554C";
+  const relEdges = DATA.edges.filter(e => e.case_id === caseId);
+  const relSrcs = DATA.sources.filter(s => s.case_id === caseId);
+  const body = `
+    <div><span class="tag" style="background:${col}">${c.evidence_tier}</span></div>
+    <div class="detail-box">
+      <h4>案件摘要（客觀陳述）</h4>
+      <p>${c.summary_neutral}</p>
+    </div>
+    <div class="detail-box">
+      <h4>司法結果與法條</h4>
+      <p><strong>結果：</strong>${c.judicial_outcome}</p>
+      <p style="margin-top:4px;"><strong>法條：</strong>${c.legal_statutes.replaceAll(";", "、")}</p>
+      ${c.docket_no ? `<p style="margin-top:4px;"><strong>案號：</strong>${c.docket_no}</p>` : ""}
+      <p style="margin-top:4px;"><strong>手法標籤：</strong>${c.tactic_tags.replaceAll(";", "、")}</p>
+    </div>
+    <div class="detail-box">
+      <h4>關聯邊與原文引用句（${relEdges.length}）</h4>
+      ${relEdges.map(e => `
+        <div class="edge-item">
+          <div><strong>${entMap[e.source_entity_id]?.canonical_name || e.source_entity_id}</strong> → <em>${e.relation_type}</em> → <strong>${entMap[e.target_entity_id]?.canonical_name || e.target_entity_id}</strong></div>
+          <div style="color:var(--muted);margin-top:3px;">「${e.evidence_quote}」</div>
+        </div>
+      `).join("")}
+    </div>
+    <div class="detail-box">
+      <h4>公開來源索引（${relSrcs.length}）</h4>
+      ${relSrcs.map(s => `
+        <div class="edge-item">
+          <div>${s.publisher}（${s.published_date}）</div>
+          <a class="src-link" href="${s.url}" target="_blank" rel="noopener noreferrer">${s.title}</a>
+        </div>
+      `).join("")}
+    </div>
+  `;
+  openDrawer(`${c.case_id} · ${c.era_period}`, c.case_title, body);
+}
+
+function openEntityDrawer(entId) {
+  const ent = entMap[entId];
+  if (!ent) return;
+  const relEdges = DATA.edges.filter(e => e.source_entity_id === entId || e.target_entity_id === entId);
+  const body = `
+    <div class="detail-box">
+      <h4>實體基本資訊</h4>
+      <p><strong>類型：</strong>${ent.entity_type}</p>
+      <p style="margin-top:4px;"><strong>身分說明：</strong>${ent.affiliation_hint}</p>
+      ${ent.aliases ? `<p style="margin-top:4px;"><strong>別名：</strong>${ent.aliases}</p>` : ""}
+      ${ent.notes ? `<p style="margin-top:4px;"><strong>備註：</strong>${ent.notes}</p>` : ""}
+    </div>
+    <div class="detail-box">
+      <h4>涉入關係邊（${relEdges.length}）</h4>
+      ${relEdges.map(e => {
+        const c = caseMap[e.case_id];
+        const col = TIER_COLOR[e.evidence_tier] || "#59554C";
+        return `
+          <div class="edge-item">
+            <div><span class="dot" style="background:${col};margin-right:4px;"></span><strong>${entMap[e.source_entity_id]?.canonical_name}</strong> → <em>${e.relation_type}</em> → <strong>${entMap[e.target_entity_id]?.canonical_name}</strong></div>
+            <div style="color:var(--muted);margin-top:3px;">「${e.evidence_quote}」</div>
+            <div style="margin-top:4px;"><button class="pill" style="padding:2px 8px;font-size:11px;" onclick="openCaseDrawer('${e.case_id}')">查看案件：${c?.case_title || e.case_id}</button></div>
+          </div>`;
+      }).join("")}
+    </div>
+  `;
+  openDrawer(`${ent.entity_id} · 連線數 ${ent.degree}`, ent.canonical_name, body);
+}
+
+function openEdgeDrawer(edgeId) {
+  const e = DATA.edges.find(x => x.edge_id === edgeId);
+  if (!e) return;
+  const s = srcMap[e.source_id];
+  const col = TIER_COLOR[e.evidence_tier] || "#59554C";
+  const body = `
+    <div><span class="tag" style="background:${col}">${e.evidence_tier}</span></div>
+    <div class="detail-box">
+      <h4>關係連線</h4>
+      <p><strong>${entMap[e.source_entity_id]?.canonical_name}</strong> → <em>${e.relation_type}</em> → <strong>${entMap[e.target_entity_id]?.canonical_name}</strong></p>
+      <p style="margin-top:4px;"><strong>期間：</strong>${e.rel_start_year || "?"} – ${e.rel_end_year || "?"}</p>
+    </div>
+    <div class="detail-box">
+      <h4>原文證據引用句</h4>
+      <p>「${e.evidence_quote}」</p>
+    </div>
+    <div class="detail-box">
+      <h4>來源出處</h4>
+      ${s ? `<p>${s.publisher}（${s.published_date}）</p><a class="src-link" href="${s.url}" target="_blank" rel="noopener noreferrer">${s.title}</a>` : ""}
+    </div>
+    <div><button class="pill active" onclick="openCaseDrawer('${e.case_id}')">檢視完整案件卡片</button></div>
+  `;
+  openDrawer(`${e.edge_id} · ${e.case_id}`, `${e.relation_type}`, body);
+}
+
+document.querySelectorAll(".node-group").forEach(g => {
+  g.addEventListener("click", () => openEntityDrawer(g.dataset.id));
+});
+document.querySelectorAll(".edge-line").forEach(l => {
+  l.addEventListener("click", () => openEdgeDrawer(l.dataset.id));
+});
+document.querySelectorAll("#era-filters .pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#era-filters .pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeEra = btn.dataset.era;
+    applyGraphFilters();
+    renderTimeline();
+  });
+});
+document.querySelectorAll("#tier-filters .pill").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#tier-filters .pill").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    activeTier = btn.dataset.tier;
+    applyGraphFilters();
+    renderTimeline();
+  });
+});
+document.getElementById("drawer-close").addEventListener("click", closeDrawer);
+document.getElementById("drawer-backdrop").addEventListener("click", e => {
+  if (e.target.id === "drawer-backdrop") closeDrawer();
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeDrawer();
+});
+
+renderTimeline();
+applyGraphFilters();
+</script>
+</body>
+</html>

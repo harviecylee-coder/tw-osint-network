@@ -1,0 +1,311 @@
+"""
+台灣公開案件 OSINT 每日增量追蹤與防幻覺驗證腳本（v1.0）
+依賴套件（全數非中國維護）：requests, trafilatura, google-genai
+環境變數：
+  GEMINI_API_KEY   必填（來自 GitHub Secrets 或本機 .env）
+  GEMINI_MODEL     選填，預設 gemini-2.5-flash（長篇複雜判決書可切換高階推理模型）
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import time
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from typing import Any
+
+import requests
+import trafilatura
+from google import genai
+from google.genai import types
+
+TAIPEI_TZ = timezone(timedelta(hours=8))
+DATA_DIR = Path("data")
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+SEEN_FILE = DATA_DIR / "osint_seen_ids.json"
+PENDING_FILE = DATA_DIR / "pending_review.jsonl"
+URL_QUEUE_FILE = DATA_DIR / "seed_urls.txt"
+
+JUDICIAL_LIST_API = "https://data.judicial.gov.tw/jdg/api/JList"
+JUDICIAL_DOC_API = "https://data.judicial.gov.tw/jdg/api/JDoc/{jid}"
+
+TARGET_KEYWORDS = (
+    "國家安全法",
+    "反滲透法",
+    "國家機密保護法",
+    "陸海空軍刑法",
+    "發展組織",
+    "為大陸地區",
+    "境外敵對勢力",
+)
+
+SYSTEM_PROMPT = """你是一位嚴謹的台灣司法與公開來源情報（OSINT）結構化分析員。
+請只依據提供的原文內容抽取事實，嚴禁臆測或補腦。
+所有狀態必須明確歸屬（例如：判刑定讞、一審有罪、起訴指控、無罪確定、媒體報導）。
+每一條 relation 的 evidence_quote 必須是原文中的「逐字連續短句」（80字以內），找不到就直接略過該條關係。
+一律使用台灣繁體中文輸出。"""
+
+RESPONSE_SCHEMA = {
+    "type": "OBJECT",
+    "properties": {
+        "is_relevant": {"type": "BOOLEAN"},
+        "case_title": {"type": "STRING"},
+        "summary_neutral": {"type": "STRING"},
+        "legal_statutes": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "tactic_tags": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "evidence_tier": {
+            "type": "STRING",
+            "enum": [
+                "A1_判刑定讞",
+                "A2_起訴或審理中",
+                "A3_不起訴或無罪確定",
+                "B_官方調查報告",
+                "C_主流媒體報導",
+                "D_待查證線索",
+            ],
+        },
+        "entities": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "name": {"type": "STRING"},
+                    "entity_type": {
+                        "type": "STRING",
+                        "enum": ["PERSON", "ORG_PARTY", "ORG_NGO", "ORG_GOV_MIL", "COMPANY", "MEDIA"],
+                    },
+                    "is_anonymous": {"type": "BOOLEAN"},
+                },
+                "required": ["name", "entity_type", "is_anonymous"],
+            },
+        },
+        "relations": {
+            "type": "ARRAY",
+            "items": {
+                "type": "OBJECT",
+                "properties": {
+                    "source_name": {"type": "STRING"},
+                    "target_name": {"type": "STRING"},
+                    "relation_type": {
+                        "type": "STRING",
+                        "enum": [
+                            "招募吸收",
+                            "交付情資",
+                            "資金往來",
+                            "指示操控",
+                            "任職兼任",
+                            "共同出訪",
+                            "共同被告",
+                            "公開聲援",
+                            "組織隸屬",
+                            "聲請解散",
+                        ],
+                    },
+                    "rel_year": {"type": "INTEGER"},
+                    "evidence_quote": {"type": "STRING"},
+                    "status_attribution": {"type": "STRING"},
+                },
+                "required": [
+                    "source_name",
+                    "target_name",
+                    "relation_type",
+                    "evidence_quote",
+                    "status_attribution",
+                ],
+            },
+        },
+    },
+    "required": ["is_relevant", "case_title", "summary_neutral", "evidence_tier", "relations"],
+}
+
+
+def sha256_12(text: str) -> str:
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+
+
+def normalize_for_match(text: str) -> str:
+    """移除空白與常見標點，供 evidence_quote 嚴格比對。"""
+    return re.sub(r"[\s，。、；：！？「」『』（）()\"'.,;:!?-]+", "", text or "")
+
+
+def verify_evidence_quotes(extracted: dict[str, Any], raw_text: str) -> dict[str, Any]:
+    """防幻覺閘門：原文找不到 evidence_quote 的連線直接丟棄。"""
+    norm_raw = normalize_for_match(raw_text)
+    verified, rejected = [], []
+    for rel in extracted.get("relations", []):
+        quote = normalize_for_match(rel.get("evidence_quote", ""))
+        if len(quote) >= 6 and quote in norm_raw:
+            verified.append(rel)
+        else:
+            rejected.append(rel)
+    extracted["relations"] = verified
+    extracted["rejected_relations_count"] = len(rejected)
+    extracted["review_status"] = "needs_review" if rejected or not verified else "auto_passed"
+    return extracted
+
+
+def load_seen() -> list[str]:
+    if SEEN_FILE.exists():
+        return json.loads(SEEN_FILE.read_text(encoding="utf-8"))
+    return []
+
+
+def save_seen(seen: list[str], cap: int = 5000) -> None:
+    SEEN_FILE.write_text(json.dumps(seen[-cap:], ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def append_pending(record: dict[str, Any]) -> None:
+    with open(PENDING_FILE, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+
+def fetch_judicial_recent(session: requests.Session, seen_set: set[str], max_docs: int = 20) -> list[dict]:
+    """抓取司法院開放資料 7 日前當日異動清單，篩選目標法條裁判書。"""
+    results = []
+    try:
+        resp = session.get(JUDICIAL_LIST_API, timeout=20)
+        resp.raise_for_status()
+        payload = resp.json()
+        jids = payload.get("list") or payload.get("JID") or []
+    except Exception as exc:
+        print(f"[WARN] 無法取得司法院 JList API：{exc}")
+        return results
+
+    checked = 0
+    for item in jids:
+        jid = item if isinstance(item, str) else str(item.get("JID", ""))
+        if not jid or jid in seen_set or checked >= max_docs:
+            continue
+        checked += 1
+        try:
+            doc_resp = session.get(JUDICIAL_DOC_API.format(jid=jid), timeout=20)
+            if doc_resp.status_code != 200:
+                continue
+            doc_json = doc_resp.json()
+            full_text = str(doc_json.get("JFULL", ""))
+            if any(kw in full_text for kw in TARGET_KEYWORDS):
+                results.append(
+                    {
+                        "source_id": f"JDOC-{sha256_12(jid)}",
+                        "source_type": "JUDICIAL_DOC",
+                        "publisher": "司法院開放資料",
+                        "title": str(doc_json.get("JTITLE", jid)),
+                        "url": JUDICIAL_DOC_API.format(jid=jid),
+                        "text": full_text[:18000],
+                        "dedup_key": jid,
+                    }
+                )
+        except Exception as exc:
+            print(f"[WARN] 略過 JID {jid}：{exc}")
+        time.sleep(1.0)
+    return results
+
+
+def fetch_url_queue(seen_set: set[str], max_urls: int = 10) -> list[dict]:
+    """從 data/seed_urls.txt 批次抓取新聞或公告頁，使用 trafilatura 去雜訊。"""
+    if not URL_QUEUE_FILE.exists():
+        return []
+    urls = [u.strip() for u in URL_QUEUE_FILE.read_text(encoding="utf-8").splitlines() if u.strip() and not u.startswith("#")]
+    results = []
+    for url in urls:
+        key = sha256_12(url)
+        if key in seen_set or len(results) >= max_urls:
+            continue
+        downloaded = trafilatura.fetch_url(url)
+        if not downloaded:
+            print(f"[WARN] 無法下載：{url}")
+            continue
+        extracted_json = trafilatura.extract(
+            downloaded,
+            output_format="json",
+            include_comments=False,
+            include_tables=False,
+        )
+        if not extracted_json:
+            continue
+        meta = json.loads(extracted_json)
+        text = meta.get("text", "")
+        if len(text) < 80:
+            continue
+        results.append(
+            {
+                "source_id": f"NEWS-{key}",
+                "source_type": "NEWS_PRIMARY",
+                "publisher": meta.get("hostname", ""),
+                "title": meta.get("title", url),
+                "published_date": meta.get("date", ""),
+                "url": url,
+                "text": text[:16000],
+                "dedup_key": key,
+            }
+        )
+        time.sleep(1.5)
+    return results
+
+
+def extract_with_gemini(client: genai.Client, model_name: str, doc: dict) -> dict[str, Any]:
+    prompt = f"標題：{doc['title']}\n來源：{doc['publisher']}\n\n正文：\n{doc['text']}"
+    response = client.models.generate_content(
+        model=model_name,
+        contents=prompt,
+        config=types.GenerateContentConfig(
+            system_instruction=SYSTEM_PROMPT,
+            response_mime_type="application/json",
+            response_schema=RESPONSE_SCHEMA,
+            temperature=0.1,
+        ),
+    )
+    return json.loads(response.text)
+
+
+def main() -> None:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        raise SystemExit("缺少環境變數 GEMINI_API_KEY")
+    model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+
+    seen = load_seen()
+    seen_set = set(seen)
+    session = requests.Session()
+    session.headers.update({"User-Agent": "TW-OSINT-ResearchBot/1.0 (personal academic use)"})
+    client = genai.Client(api_key=api_key)
+
+    docs = fetch_judicial_recent(session, seen_set) + fetch_url_queue(seen_set)
+    print(f"[INFO] 本次待處理文件：{len(docs)} 筆（模型：{model_name}）")
+
+    now_str = datetime.now(TAIPEI_TZ).isoformat(timespec="seconds")
+    saved = 0
+    for doc in docs:
+        try:
+            raw_out = extract_with_gemini(client, model_name, doc)
+            verified = verify_evidence_quotes(raw_out, doc["text"])
+            seen.append(doc["dedup_key"])
+            seen_set.add(doc["dedup_key"])
+            if verified.get("is_relevant"):
+                append_pending(
+                    {
+                        "retrieved_at": now_str,
+                        "source_id": doc["source_id"],
+                        "source_type": doc["source_type"],
+                        "publisher": doc["publisher"],
+                        "title": doc["title"],
+                        "url": doc["url"],
+                        "url_hash": sha256_12(doc["url"]),
+                        "model": model_name,
+                        "extraction": verified,
+                    }
+                )
+                saved += 1
+        except Exception as exc:
+            print(f"[ERR] 處理 {doc['title']} 失敗：{exc}")
+        time.sleep(2.0)
+
+    save_seen(seen)
+    print(f"[DONE] 完成！寫入待人工複核佇列：{saved} 筆 → {PENDING_FILE}")
+
+
+if __name__ == "__main__":
+    main()
