@@ -1,5 +1,10 @@
 """
-台灣公開案件 OSINT 每日增量追蹤與防幻覺驗證腳本（v1.0）
+台灣公開案件 OSINT 每日增量追蹤與防幻覺驗證腳本（v1.1 — 含 Google News RSS 自動檢索）
+資料來源（全自動 3 軌）：
+  1) 司法院開放資料 API（JList / JDoc）
+  2) Google News RSS 繁體中文關鍵字自動檢索（免手動貼網址，使用 Python 內建 XML 解析器）
+  3) data/seed_urls.txt（手動補充網址清單）
+
 依賴套件（全數非中國維護）：requests, trafilatura, google-genai
 環境變數：
   GEMINI_API_KEY   必填（來自 GitHub Secrets 或本機 .env）
@@ -13,9 +18,11 @@ import json
 import os
 import re
 import time
+import xml.etree.ElementTree as ET
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 import requests
 import trafilatura
@@ -31,6 +38,7 @@ URL_QUEUE_FILE = DATA_DIR / "seed_urls.txt"
 
 JUDICIAL_LIST_API = "https://data.judicial.gov.tw/jdg/api/JList"
 JUDICIAL_DOC_API = "https://data.judicial.gov.tw/jdg/api/JDoc/{jid}"
+GOOGLE_NEWS_RSS_URL = "https://news.google.com/rss/search?q={q}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
 
 TARGET_KEYWORDS = (
     "國家安全法",
@@ -40,6 +48,15 @@ TARGET_KEYWORDS = (
     "發展組織",
     "為大陸地區",
     "境外敵對勢力",
+)
+
+# Google News RSS 每日自動檢索關鍵字（每組預設取最新 3 則，避免超時與重複洗稿）
+RSS_SEARCH_QUERIES = (
+    "共諜 國安法",
+    "反滲透法 台灣",
+    "統促黨 統戰",
+    "宮廟 統戰 滲透",
+    "里長 招待 旅遊 反滲透法",
 )
 
 SYSTEM_PROMPT = """你是一位嚴謹的台灣司法與公開來源情報（OSINT）結構化分析員。
@@ -204,6 +221,83 @@ def fetch_judicial_recent(session: requests.Session, seen_set: set[str], max_doc
     return results
 
 
+def fetch_google_news_rss(
+    session: requests.Session,
+    seen_set: set[str],
+    per_query_cap: int = 3,
+    total_cap: int = 12,
+) -> list[dict]:
+    """自動檢索 Google News 繁中 RSS 關鍵字新聞，去雜訊後加入待處理清單。"""
+    results: list[dict] = []
+    local_keys: set[str] = set()
+
+    for query in RSS_SEARCH_QUERIES:
+        if len(results) >= total_cap:
+            break
+        rss_url = GOOGLE_NEWS_RSS_URL.format(q=quote(query))
+        try:
+            resp = session.get(rss_url, timeout=20)
+            if resp.status_code != 200:
+                print(f"[WARN] RSS HTTP {resp.status_code}：{query}")
+                continue
+            root = ET.fromstring(resp.content)
+        except Exception as exc:
+            print(f"[WARN] RSS 查詢失敗（{query}）：{exc}")
+            continue
+
+        added_for_q = 0
+        for item in root.findall("./channel/item"):
+            if added_for_q >= per_query_cap or len(results) >= total_cap:
+                break
+            title = (item.findtext("title") or "").strip()
+            link = (item.findtext("link") or "").strip()
+            pub_date = (item.findtext("pubDate") or "").strip()
+            desc = re.sub(r"<[^>]+>", "", (item.findtext("description") or "")).strip()
+            source_name = (item.findtext("source") or "Google News RSS").strip()
+
+            if not link:
+                continue
+            dedup_key = f"RSS-{sha256_12(title or link)}"
+            if dedup_key in seen_set or dedup_key in local_keys:
+                continue
+
+            body_text = ""
+            try:
+                downloaded = trafilatura.fetch_url(link)
+                if downloaded:
+                    extracted = trafilatura.extract(
+                        downloaded,
+                        include_comments=False,
+                        include_tables=False,
+                    )
+                    if extracted and len(extracted) >= 80:
+                        body_text = extracted
+            except Exception:
+                pass
+
+            final_text = body_text or f"{title}\n{desc}".strip()
+            if len(final_text) < 20:
+                continue
+
+            local_keys.add(dedup_key)
+            results.append(
+                {
+                    "source_id": dedup_key,
+                    "source_type": "NEWS_PRIMARY" if body_text else "NEWS_RSS_SNIPPET",
+                    "publisher": source_name,
+                    "title": title,
+                    "published_date": pub_date,
+                    "url": link,
+                    "text": final_text[:16000],
+                    "dedup_key": dedup_key,
+                }
+            )
+            added_for_q += 1
+            time.sleep(1.0)
+        time.sleep(1.5)
+    return results
+
+
 def fetch_url_queue(seen_set: set[str], max_urls: int = 10) -> list[dict]:
     """從 data/seed_urls.txt 批次抓取新聞或公告頁，使用 trafilatura 去雜訊。"""
     if not URL_QUEUE_FILE.exists():
@@ -270,11 +364,18 @@ def main() -> None:
     seen = load_seen()
     seen_set = set(seen)
     session = requests.Session()
-    session.headers.update({"User-Agent": "TW-OSINT-ResearchBot/1.0 (personal academic use)"})
+    session.headers.update({"User-Agent": "TW-OSINT-ResearchBot/1.1 (personal academic use)"})
     client = genai.Client(api_key=api_key)
 
-    docs = fetch_judicial_recent(session, seen_set) + fetch_url_queue(seen_set)
-    print(f"[INFO] 本次待處理文件：{len(docs)} 筆（模型：{model_name}）")
+    judicial_docs = fetch_judicial_recent(session, seen_set)
+    rss_docs = fetch_google_news_rss(session, seen_set)
+    queue_docs = fetch_url_queue(seen_set)
+    docs = judicial_docs + rss_docs + queue_docs
+
+    print(
+        f"[INFO] 待處理文件：{len(docs)} 筆"
+        f"（司法院 {len(judicial_docs)} / RSS {len(rss_docs)} / 手動清單 {len(queue_docs)}，模型：{model_name}）"
+    )
 
     now_str = datetime.now(TAIPEI_TZ).isoformat(timespec="seconds")
     saved = 0
