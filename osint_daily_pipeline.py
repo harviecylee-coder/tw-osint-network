@@ -261,6 +261,7 @@ def fetch_google_news_rss(
             if dedup_key in seen_set or dedup_key in local_keys:
                 continue
 
+            # 嘗試抓原文內文；若因 Google News 跳轉限制失敗，退回使用標題與摘要建立線索
             body_text = ""
             try:
                 downloaded = trafilatura.fetch_url(link)
