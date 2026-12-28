@@ -61,8 +61,11 @@ jobs:
           ARGS=(
             --from-year "${{ github.event.inputs.from_year }}"
             --to-year "${{ github.event.inputs.to_year }}"
+            --window-years 5
+            --max-per-window 15
+            --skip-gdelt
             --push-queue
-            --queue-limit 80
+            --queue-limit 100
           )
           if [ "${{ github.event.inputs.preset }}" != "custom" ]; then
             ARGS+=(--preset "${{ github.event.inputs.preset }}")
@@ -70,30 +73,34 @@ jobs:
           if [ -n "${{ github.event.inputs.query }}" ]; then
             ARGS+=(--query "${{ github.event.inputs.query }}")
           fi
-          python wayback_backfill.py "${ARGS[@]}"
+          python -u wayback_backfill.py "${ARGS[@]}"
 
-      - name: Process backfilled URLs with Gemini & rebuild report
+      - name: Process backfilled URLs with Gemini
         if: ${{ github.event.inputs.run_pipeline }}
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: gemini-3.5-flash-lite
           JUDICIAL_USER: ${{ secrets.JUDICIAL_USER }}
           JUDICIAL_PASSWORD: ${{ secrets.JUDICIAL_PASSWORD }}
-          OSINT_MAX_URLS: '35'
-          OSINT_RSS_TOTAL_CAP: '15'
+          OSINT_MAX_URLS: '50'
+          OSINT_RSS_TOTAL_CAP: '10'
         run: |
-          python osint_daily_pipeline.py
-          python build_report.py
+          python -u osint_daily_pipeline.py
 
-      - name: Commit discovered URLs, pending records & rebuilt report
+      - name: Sync with main, rebuild HTML report & push
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/ taiwan_osint_report_v5.html index.html || true
+          git add data/ || true
           if ! git diff --cached --quiet; then
-            git commit -m "chore(backfill): ${{ github.event.inputs.preset }} (${{ github.event.inputs.from_year }}-${{ github.event.inputs.to_year }})"
+            git commit -m "chore(backfill): data ${{ github.event.inputs.preset }} (${{ github.event.inputs.from_year }}-${{ github.event.inputs.to_year }})"
             git pull --rebase origin main
+            python -u build_report.py
+            git add taiwan_osint_report_v5.html index.html || true
+            if ! git diff --cached --quiet; then
+              git commit --amend --no-edit
+            fi
             git push origin main
           else
-            echo "No new archived URLs or report changes found."
+            echo "No new archived URLs or data changes found."
           fi

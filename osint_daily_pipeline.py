@@ -407,11 +407,15 @@ def fetch_url_queue(seen_set: set[str], max_urls: int = 25) -> list[dict]:
         key = sha256_12(url)
         if key in seen_set or len(results) >= max_urls:
             continue
-        downloaded = trafilatura.fetch_url(url)
+        row = bf_meta.get(url)
         text = ""
         title = url
         publisher = ""
         pub_date = ""
+        if url.startswith("https://news.google.com/rss/articles/") and row and len((row.get("title") or "").strip()) >= 15:
+            downloaded = None
+        else:
+            downloaded = trafilatura.fetch_url(url)
         if downloaded:
             extracted_json = trafilatura.extract(
                 downloaded,
@@ -427,7 +431,6 @@ def fetch_url_queue(seen_set: set[str], max_urls: int = 25) -> list[dict]:
                 pub_date = (meta.get("date") or "").strip()
 
         if len(text) < 80:
-            row = bf_meta.get(url)
             if row and len((row.get("title") or "").strip()) >= 15:
                 title = row["title"].strip()
                 publisher = (row.get("domain") or "Google News Backfill").strip()

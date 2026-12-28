@@ -77,21 +77,21 @@ def _request_with_backoff(
     session: requests.Session,
     url: str,
     params: dict[str, Any] | None = None,
-    timeout: int = 25,
-    max_retries: int = 3,
+    timeout: int = 15,
+    max_retries: int = 2,
 ) -> requests.Response | None:
     for attempt in range(max_retries):
         try:
             resp = session.get(url, params=params, timeout=timeout)
             if resp.status_code == 429:
-                wait = min(30.0, 3.0 * (2**attempt))
-                print(f"[WARN] HTTP 429，等待 {wait:.0f}s 後重試（{attempt + 1}/{max_retries}）")
+                wait = min(10.0, 2.5 * (2**attempt))
+                print(f"[WARN] HTTP 429，等待 {wait:.1f}s 後重試（{attempt + 1}/{max_retries}）", flush=True)
                 time.sleep(wait)
                 continue
             return resp
         except Exception as exc:
-            wait = 2.0 * (attempt + 1)
-            print(f"[WARN] 連線失敗（{exc}），等待 {wait:.0f}s 後重試")
+            wait = 1.5 * (attempt + 1)
+            print(f"[WARN] 連線失敗（{exc}），等待 {wait:.1f}s 後重試", flush=True)
             time.sleep(wait)
     return None
 
@@ -101,8 +101,8 @@ def search_google_news_history(
     query: str,
     start_year: int,
     end_year: int,
-    window_years: int = 3,
-    max_per_window: int = 12,
+    window_years: int = 5,
+    max_per_window: int = 15,
 ) -> list[dict[str, Any]]:
     """透過 Google News RSS 日期區間語法（after:/before:）回溯歷史新聞。"""
     rows: list[dict[str, Any]] = []
@@ -113,18 +113,18 @@ def search_google_news_history(
         y_end = min(end_year, y + window_years - 1)
         window_q = f"{query} after:{y}-01-01 before:{y_end}-12-31"
         rss_url = GOOGLE_NEWS_RSS_URL.format(q=quote(window_q))
-        resp = _request_with_backoff(session, rss_url, timeout=20, max_retries=3)
+        resp = _request_with_backoff(session, rss_url, timeout=15, max_retries=2)
         if resp is None or resp.status_code != 200:
             code = resp.status_code if resp is not None else "ERR"
-            print(f"[WARN] Google News RSS HTTP {code} for {window_q}")
+            print(f"[WARN] Google News RSS HTTP {code} for {window_q}", flush=True)
             y = y_end + 1
-            time.sleep(2.0)
+            time.sleep(1.0)
             continue
 
         try:
             root = ET.fromstring(resp.content)
         except ET.ParseError as exc:
-            print(f"[WARN] RSS XML 解析失敗（{window_q}）：{exc}")
+            print(f"[WARN] RSS XML 解析失敗（{window_q}）：{exc}", flush=True)
             y = y_end + 1
             continue
 
@@ -166,7 +166,7 @@ def search_google_news_history(
             count += 1
 
         y = y_end + 1
-        time.sleep(1.5)
+        time.sleep(0.6)
     return rows
 
 
@@ -288,8 +288,28 @@ def append_to_queue(urls: list[str], limit: int = 120) -> int:
     return len(new_urls)
 
 
+def interleave_by_keyword(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """依關鍵字輪流交錯排序，確保寫入 seed_urls.txt 時均衡涵蓋軍方/里長/宮廟/政黨社團/媒體各領域。"""
+    buckets: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        buckets.setdefault(r.get("keyword", ""), []).append(r)
+    ordered: list[dict[str, Any]] = []
+    keys = list(buckets.keys())
+    idx = 0
+    while True:
+        added_round = False
+        for k in keys:
+            if idx < len(buckets[k]):
+                ordered.append(buckets[k][idx])
+                added_round = True
+        if not added_round:
+            break
+        idx += 1
+    return ordered
+
+
 def main() -> None:
-    parser = argparse.ArgumentParser(description="台灣 OSINT 歷史新聞反向回溯與 Wayback 快照工具 v2.0")
+    parser = argparse.ArgumentParser(description="台灣 OSINT 歷史新聞反向回溯與 Wayback 快照工具 v2.1")
     parser.add_argument(
         "--preset",
         choices=["none", "all", *PRESET_QUERIES.keys()],
@@ -300,11 +320,11 @@ def main() -> None:
     parser.add_argument("--url", action="append", default=[], help="要查 Wayback 快照的舊網址（可多次指定）")
     parser.add_argument("--from-year", type=int, default=2012)
     parser.add_argument("--to-year", type=int, default=2026)
-    parser.add_argument("--window-years", type=int, default=3, help="Google News RSS 每次年份切片跨度（預設 3 年）")
-    parser.add_argument("--max-per-window", type=int, default=10, help="每個年份切片最多收錄筆數")
+    parser.add_argument("--window-years", type=int, default=5, help="Google News RSS 每次年份切片跨度（預設 5 年）")
+    parser.add_argument("--max-per-window", type=int, default=15, help="每個年份切片最多收錄筆數")
     parser.add_argument("--skip-gdelt", action="store_true", help="略過 GDELT（僅用 Google News RSS 與 Wayback）")
     parser.add_argument("--push-queue", action="store_true", help="將結果同步加入 data/seed_urls.txt")
-    parser.add_argument("--queue-limit", type=int, default=120, help="每次寫入 seed_urls.txt 的最大筆數")
+    parser.add_argument("--queue-limit", type=int, default=100, help="每次寫入 seed_urls.txt 的最大筆數")
     args = parser.parse_args()
 
     queries: list[str] = []
@@ -321,13 +341,14 @@ def main() -> None:
                 queries.append(part)
 
     session = requests.Session()
-    session.headers.update({"User-Agent": "TW-OSINT-Backfill/2.0 (personal academic use)"})
+    session.headers.update({"User-Agent": "TW-OSINT-Backfill/2.1 (personal academic use)"})
 
     collected: list[dict[str, Any]] = []
     seen_hashes = load_existing_hashes()
 
     for q in queries:
-        print(f"[INFO] Google News 歷史回溯：{q} ({args.from_year}-{args.to_year})")
+        print(f"[INFO] Google News 歷史回溯：{q} ({args.from_year}-{args.to_year})", flush=True)
+        q_count = 0
         for row in search_google_news_history(
             session,
             q,
@@ -339,25 +360,27 @@ def main() -> None:
             if row["url_hash"] not in seen_hashes:
                 seen_hashes.add(row["url_hash"])
                 collected.append(row)
+                q_count += 1
+        print(f"       ↳ 取得 {q_count} 筆新候選", flush=True)
 
         if not args.skip_gdelt:
-            print(f"[INFO] GDELT DOC 2.0 查詢：{q} ({args.from_year}-{args.to_year})")
+            print(f"[INFO] GDELT DOC 2.0 查詢：{q} ({args.from_year}-{args.to_year})", flush=True)
             for row in search_gdelt(session, q, args.from_year, args.to_year):
                 if row["url_hash"] not in seen_hashes:
                     seen_hashes.add(row["url_hash"])
                     collected.append(row)
-        time.sleep(1.5)
+        time.sleep(0.5)
 
     for u in args.url:
-        print(f"[INFO] 查詢 Wayback CDX：{u} ({args.from_year}-{args.to_year})")
+        print(f"[INFO] 查詢 Wayback CDX：{u} ({args.from_year}-{args.to_year})", flush=True)
         for row in check_wayback_cdx(session, u, args.from_year, args.to_year):
             if row["url_hash"] not in seen_hashes:
                 seen_hashes.add(row["url_hash"])
                 collected.append(row)
-        time.sleep(1.5)
+        time.sleep(0.5)
 
     if not collected:
-        print("[DONE] 本次未發現尚未收錄的新歷史紀錄。")
+        print("[DONE] 本次未發現尚未收錄的新歷史紀錄。", flush=True)
         return
 
     fieldnames = [
@@ -377,12 +400,13 @@ def main() -> None:
             w.writeheader()
         w.writerows(collected)
 
-    print(f"[DONE] 已新增寫入 {len(collected)} 筆歷史候選紀錄 → {OUT_CSV}")
+    print(f"[DONE] 已新增寫入 {len(collected)} 筆歷史候選紀錄 → {OUT_CSV}", flush=True)
 
     if args.push_queue:
-        target_urls = [r["archive_url"] or r["original_url"] for r in collected]
+        balanced = interleave_by_keyword(collected)
+        target_urls = [r["archive_url"] or r["original_url"] for r in balanced]
         added = append_to_queue(target_urls, limit=args.queue_limit)
-        print(f"[DONE] 已新增 {added} 筆 URL 至 {QUEUE_FILE}，可直接交給 osint_daily_pipeline.py 處理。")
+        print(f"[DONE] 已均衡新增 {added} 筆 URL 至 {QUEUE_FILE}，可直接交給 osint_daily_pipeline.py 處理。", flush=True)
 
 
 if __name__ == "__main__":
