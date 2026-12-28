@@ -1,0 +1,45 @@
+name: TW OSINT Daily Incremental Monitor
+
+on:
+  schedule:
+    - cron: '20 22 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  osint-collect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install non-Chinese dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements_osint.txt
+
+      - name: Run daily OSINT pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-2.5-flash
+        run: python osint_daily_pipeline.py
+
+      - name: Commit updated queue (with rebase protection)
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/osint_seen_ids.json data/pending_review.jsonl || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(osint): daily incremental update $(date -u +'%Y-%m-%d')"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "No new OSINT records to commit."
+          fi
