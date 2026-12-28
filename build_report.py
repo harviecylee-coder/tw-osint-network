@@ -504,7 +504,36 @@ def main() -> None:
         <text x="232" y="252" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">{built_date} · 品質稽核指標</text>
       </svg>
     </div>
-    <div class="card"><div class="c-title">一體化比例總覽</div>{overview_strip_svg}</div>
+    <div class="card">
+      <div class="c-title">官方母體基準線（標記樣本覆蓋範圍）</div>
+      <table class="ledger" style="font-size:12px;">
+        <thead><tr><th>口徑與來源</th><th class="num">關鍵數字</th><th class="num">截至</th></tr></thead>
+        <tbody>
+          <tr>
+            <td>本庫逐案精選<br><span class="mono-sm">非全母體・含跨時期</span></td>
+            <td class="num" style="font-family:var(--font-mono);font-weight:700;">{total_cases} 案</td>
+            <td class="num mono-sm">{built_date}</td>
+          </tr>
+          <tr>
+            <td>最高檢新收國安案<br><a href="https://news.ltn.com.tw/news/politics/paper/1782254" target="_blank" rel="noopener" class="mono-sm" style="color:var(--info);text-decoration:none;">自由時報引述 ↗</a></td>
+            <td class="num" style="font-family:var(--font-mono);font-weight:700;">139 件<br><span class="mono-sm">286 人</span></td>
+            <td class="num mono-sm">2026/11</td>
+          </tr>
+          <tr>
+            <td>國安局共諜起訴<br><a href="https://www.cna.com.tw/news/aipl/202504080046.aspx" target="_blank" rel="noopener" class="mono-sm" style="color:var(--info);text-decoration:none;">中央社引述 ↗</a></td>
+            <td class="num" style="font-family:var(--font-mono);font-weight:700;">159 人<br><span class="mono-sm">軍人 60%</span></td>
+            <td class="num mono-sm">2025/04</td>
+          </tr>
+          <tr>
+            <td>國安局判決與刑度<br><a href="https://def.ltn.com.tw/article/breakingnews/5612384" target="_blank" rel="noopener" class="mono-sm" style="color:var(--info);text-decoration:none;">自由時報引述 ↗</a></td>
+            <td class="num" style="font-family:var(--font-mono);font-weight:700;">定罪 91%<br><span class="mono-sm">均刑 6.5 年</span></td>
+            <td class="num mono-sm">2026/10</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="c-note">註：2025 全年最高檢新收 107 件；2020 年國安局平均刑度為 1 年。官方數字與本庫精選案口徑不同，僅供規模基準對照。</div>
+    </div>
+        <div class="card"><div class="c-title">一體化比例總覽</div>{overview_strip_svg}</div>
     <div class="card">
       <div class="c-title">重點導航</div>
       <button class="jump-btn" data-jump-tab="insight"><div><div class="j-main">跨案關聯鏈與深度洞見</div><div class="j-sub">統促黨 13 年路徑・實證／推論／待驗分層</div></div><span class="j-go">看洞見 ›</span></button>

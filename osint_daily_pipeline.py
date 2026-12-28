@@ -57,6 +57,13 @@ RSS_SEARCH_QUERIES = (
     "統促黨 統戰",
     "宮廟 統戰 滲透",
     "里長 招待 旅遊 反滲透法",
+    "發展組織 國家安全法 判決",
+    "國家機密保護法 洩密 判刑",
+    "現役 退役軍官 共諜",
+    "地下匯兌 中國 國安法",
+    "台辦 介選 政治獻金法",
+    "地檢署 起訴 反滲透法",
+    "最高法院 定讞 共諜",
 )
 
 SYSTEM_PROMPT = """你是一位嚴謹的台灣司法與公開來源情報（OSINT）結構化分析員。
@@ -70,6 +77,11 @@ RESPONSE_SCHEMA = {
     "properties": {
         "is_relevant": {"type": "BOOLEAN"},
         "case_title": {"type": "STRING"},
+        "docket_no": {"type": "STRING"},
+        "county": {"type": "STRING"},
+        "service_branch": {"type": "STRING"},
+        "amount_twd": {"type": "STRING"},
+        "instance": {"type": "STRING"},
         "summary_neutral": {"type": "STRING"},
         "legal_statutes": {"type": "ARRAY", "items": {"type": "STRING"}},
         "tactic_tags": {"type": "ARRAY", "items": {"type": "STRING"}},
@@ -365,7 +377,7 @@ def main() -> None:
     seen = load_seen()
     seen_set = set(seen)
     session = requests.Session()
-    session.headers.update({"User-Agent": "TW-OSINT-ResearchBot/1.1 (personal academic use)"})
+    session.headers.update({"User-Agent": "TW-OSINT-ResearchBot/1.2 (personal academic use)"})
     client = genai.Client(api_key=api_key)
 
     judicial_docs = fetch_judicial_recent(session, seen_set)
