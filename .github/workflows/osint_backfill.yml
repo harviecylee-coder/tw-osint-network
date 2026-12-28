@@ -1,0 +1,56 @@
+name: TW OSINT Historical Backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      query:
+        description: '回溯關鍵字（例：統促黨 統戰、鎮小江 許乃權）'
+        required: true
+        default: '共諜 國安法'
+      from_year:
+        description: '起始年份（GDELT 建議 2015 起）'
+        required: true
+        default: '2015'
+      to_year:
+        description: '結束年份'
+        required: true
+        default: '2026'
+
+permissions:
+  contents: write
+
+jobs:
+  backfill:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run GDELT historical backfill
+        run: |
+          python wayback_backfill.py \
+            --query "${{ github.event.inputs.query }}" \
+            --from-year "${{ github.event.inputs.from_year }}" \
+            --to-year "${{ github.event.inputs.to_year }}" \
+            --push-queue
+
+      - name: Commit discovered URLs
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/backfill_candidates.csv data/seed_urls.txt || true
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(backfill): ${{ github.event.inputs.query }} (${{ github.event.inputs.from_year }}-${{ github.event.inputs.to_year }})"
+            git pull --rebase origin main
+            git push origin main
+          else
+            echo "No new archived URLs found."
+          fi
