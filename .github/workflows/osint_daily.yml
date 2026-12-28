@@ -31,7 +31,9 @@ jobs:
       - name: Run daily OSINT collection pipeline
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-2.5-flash
+          GEMINI_MODEL: gemini-3.5-flash-lite
+          JUDICIAL_USER: ${{ secrets.JUDICIAL_USER }}
+          JUDICIAL_PASSWORD: ${{ secrets.JUDICIAL_PASSWORD }}
         run: python osint_daily_pipeline.py
 
       - name: Rebuild HTML report & GitHub Pages index

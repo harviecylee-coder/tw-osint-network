@@ -1,14 +1,17 @@
 """
-台灣公開案件 OSINT 每日增量追蹤與防幻覺驗證腳本（v1.1 — 含 Google News RSS 自動檢索）
+台灣公開案件 OSINT 每日增量追蹤與防幻覺驗證腳本（v1.2 — Interactions API + 司法院 POST Token 驗證）
 資料來源（全自動 3 軌）：
-  1) 司法院開放資料 API（JList / JDoc）
+  1) 司法院開放資料 API（Auth / JList / JDoc，需設定司法院資料開放平臺帳號密碼）
   2) Google News RSS 繁體中文關鍵字自動檢索（免手動貼網址，使用 Python 內建 XML 解析器）
   3) data/seed_urls.txt（手動補充網址清單）
 
-依賴套件（全數非中國維護）：requests, trafilatura, google-genai
+依賴套件（全數非中國維護）：requests, trafilatura, google-genai>=3.8.0
 環境變數：
-  GEMINI_API_KEY   必填（來自 GitHub Secrets 或本機 .env）
-  GEMINI_MODEL     選填，預設 gemini-2.5-flash（長篇複雜判決書可切換高階推理模型）
+  GEMINI_API_KEY     必填（來自 GitHub Secrets 或本機 .env）
+  GEMINI_MODEL       選填，預設 gemini-3.5-flash-lite（複雜長篇判決書可切換 gemini-helium）
+  JUDICIAL_USER      選填，司法院資料開放平臺帳號（https://opendata.judicial.gov.tw/）
+  JUDICIAL_PASSWORD  選填，司法院資料開放平臺密碼
+  JUDICIAL_API_TOKEN 選填，直接提供司法院 API Token（若未提供則以帳密換取）
 """
 
 from __future__ import annotations
@@ -27,7 +30,6 @@ from urllib.parse import quote
 import requests
 import trafilatura
 from google import genai
-from google.genai import types
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 DATA_DIR = Path("data")
@@ -36,8 +38,10 @@ SEEN_FILE = DATA_DIR / "osint_seen_ids.json"
 PENDING_FILE = DATA_DIR / "pending_review.jsonl"
 URL_QUEUE_FILE = DATA_DIR / "seed_urls.txt"
 
+JUDICIAL_AUTH_API = "https://data.judicial.gov.tw/jdg/api/Auth"
 JUDICIAL_LIST_API = "https://data.judicial.gov.tw/jdg/api/JList"
-JUDICIAL_DOC_API = "https://data.judicial.gov.tw/jdg/api/JDoc/{jid}"
+JUDICIAL_DOC_API = "https://data.judicial.gov.tw/jdg/api/JDoc"
+JUDICIAL_PUBLIC_URL = "https://judgment.judicial.gov.tw/FJUD/data.aspx?ty=JD&id={jid}"
 GOOGLE_NEWS_RSS_URL = "https://news.google.com/rss/search?q={q}&hl=zh-TW&gl=TW&ceid=TW:zh-Hant"
 
 TARGET_KEYWORDS = (
@@ -73,20 +77,20 @@ SYSTEM_PROMPT = """你是一位嚴謹的台灣司法與公開來源情報（OSIN
 一律使用台灣繁體中文輸出。"""
 
 RESPONSE_SCHEMA = {
-    "type": "OBJECT",
+    "type": "object",
     "properties": {
-        "is_relevant": {"type": "BOOLEAN"},
-        "case_title": {"type": "STRING"},
-        "docket_no": {"type": "STRING"},
-        "county": {"type": "STRING"},
-        "service_branch": {"type": "STRING"},
-        "amount_twd": {"type": "STRING"},
-        "instance": {"type": "STRING"},
-        "summary_neutral": {"type": "STRING"},
-        "legal_statutes": {"type": "ARRAY", "items": {"type": "STRING"}},
-        "tactic_tags": {"type": "ARRAY", "items": {"type": "STRING"}},
+        "is_relevant": {"type": "boolean"},
+        "case_title": {"type": "string"},
+        "docket_no": {"type": "string"},
+        "county": {"type": "string"},
+        "service_branch": {"type": "string"},
+        "amount_twd": {"type": "string"},
+        "instance": {"type": "string"},
+        "summary_neutral": {"type": "string"},
+        "legal_statutes": {"type": "array", "items": {"type": "string"}},
+        "tactic_tags": {"type": "array", "items": {"type": "string"}},
         "evidence_tier": {
-            "type": "STRING",
+            "type": "string",
             "enum": [
                 "A1_判刑定讞",
                 "A2_起訴或審理中",
@@ -97,29 +101,29 @@ RESPONSE_SCHEMA = {
             ],
         },
         "entities": {
-            "type": "ARRAY",
+            "type": "array",
             "items": {
-                "type": "OBJECT",
+                "type": "object",
                 "properties": {
-                    "name": {"type": "STRING"},
+                    "name": {"type": "string"},
                     "entity_type": {
-                        "type": "STRING",
+                        "type": "string",
                         "enum": ["PERSON", "ORG_PARTY", "ORG_NGO", "ORG_GOV_MIL", "COMPANY", "MEDIA"],
                     },
-                    "is_anonymous": {"type": "BOOLEAN"},
+                    "is_anonymous": {"type": "boolean"},
                 },
                 "required": ["name", "entity_type", "is_anonymous"],
             },
         },
         "relations": {
-            "type": "ARRAY",
+            "type": "array",
             "items": {
-                "type": "OBJECT",
+                "type": "object",
                 "properties": {
-                    "source_name": {"type": "STRING"},
-                    "target_name": {"type": "STRING"},
+                    "source_name": {"type": "string"},
+                    "target_name": {"type": "string"},
                     "relation_type": {
-                        "type": "STRING",
+                        "type": "string",
                         "enum": [
                             "招募吸收",
                             "交付情資",
@@ -133,9 +137,9 @@ RESPONSE_SCHEMA = {
                             "聲請解散",
                         ],
                     },
-                    "rel_year": {"type": "INTEGER"},
-                    "evidence_quote": {"type": "STRING"},
-                    "status_attribution": {"type": "STRING"},
+                    "rel_year": {"type": "integer"},
+                    "evidence_quote": {"type": "string"},
+                    "status_attribution": {"type": "string"},
                 },
                 "required": [
                     "source_name",
@@ -191,29 +195,93 @@ def append_pending(record: dict[str, Any]) -> None:
         f.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def fetch_judicial_recent(session: requests.Session, seen_set: set[str], max_docs: int = 20) -> list[dict]:
-    """抓取司法院開放資料 7 日前當日異動清單，篩選目標法條裁判書。"""
-    results = []
+def _get_judicial_token(session: requests.Session) -> str | None:
+    """取得司法院資料開放平臺 API Token（6 小時效期）。"""
+    direct_token = os.environ.get("JUDICIAL_API_TOKEN", "").strip()
+    if direct_token:
+        return direct_token
+
+    user = os.environ.get("JUDICIAL_USER", "").strip()
+    password = os.environ.get("JUDICIAL_PASSWORD", "").strip()
+    if not user or not password:
+        print(
+            "[INFO] 未設定司法院資料開放平臺帳密（JUDICIAL_USER / JUDICIAL_PASSWORD），"
+            "略過司法院裁判書 API（可至 https://opendata.judicial.gov.tw/ 申請後加入 GitHub Secrets）。"
+        )
+        return None
+
     try:
-        resp = session.get(JUDICIAL_LIST_API, timeout=20)
+        resp = session.post(JUDICIAL_AUTH_API, json={"user": user, "password": password}, timeout=20)
         resp.raise_for_status()
         payload = resp.json()
-        jids = payload.get("list") or payload.get("JID") or []
+        if isinstance(payload, dict) and payload.get("token"):
+            return str(payload["token"]).strip()
+        err_msg = payload.get("error", payload) if isinstance(payload, dict) else payload
+        print(f"[WARN] 司法院 Auth 驗證失敗：{err_msg}")
+    except Exception as exc:
+        print(f"[WARN] 無法連線司法院 Auth API：{exc}")
+    return None
+
+
+def _extract_jids_from_jlist(payload: Any) -> list[str]:
+    """解析司法院 JList 回傳的異動清單，支援多日批次陣列與單層物件格式。"""
+    jids: list[str] = []
+    if isinstance(payload, list):
+        # 司法院 JList 常回傳 [{"date": "YYYY-MM-DD", "list": ["JID1", ...]}, ...]
+        entries = sorted(
+            payload,
+            key=lambda x: str(x.get("date", "")) if isinstance(x, dict) else "",
+            reverse=True,
+        )
+        for entry in entries:
+            if isinstance(entry, str):
+                jids.append(entry)
+            elif isinstance(entry, dict):
+                if isinstance(entry.get("list"), list):
+                    jids.extend(str(x) for x in entry["list"] if x)
+                elif entry.get("JID"):
+                    jids.append(str(entry["JID"]))
+    elif isinstance(payload, dict):
+        raw_list = payload.get("list") or payload.get("JID") or []
+        for item in raw_list:
+            jid = item if isinstance(item, str) else str(item.get("JID", "")) if isinstance(item, dict) else ""
+            if jid:
+                jids.append(jid)
+    return jids
+
+
+def fetch_judicial_recent(session: requests.Session, seen_set: set[str], max_docs: int = 20) -> list[dict]:
+    """抓取司法院開放資料異動清單（POST + Token 驗證），篩選目標法條裁判書。"""
+    results: list[dict] = []
+    token = _get_judicial_token(session)
+    if not token:
+        return results
+
+    try:
+        resp = session.post(JUDICIAL_LIST_API, json={"token": token}, timeout=20)
+        resp.raise_for_status()
+        payload = resp.json()
+        if isinstance(payload, dict) and payload.get("error"):
+            print(f"[WARN] 司法院 JList API 回傳錯誤：{payload['error']}")
+            return results
+        jids = _extract_jids_from_jlist(payload)
     except Exception as exc:
         print(f"[WARN] 無法取得司法院 JList API：{exc}")
         return results
 
     checked = 0
-    for item in jids:
-        jid = item if isinstance(item, str) else str(item.get("JID", ""))
+    for jid in jids:
         if not jid or jid in seen_set or checked >= max_docs:
             continue
         checked += 1
         try:
-            doc_resp = session.get(JUDICIAL_DOC_API.format(jid=jid), timeout=20)
+            doc_resp = session.post(JUDICIAL_DOC_API, json={"token": token, "j": jid}, timeout=20)
             if doc_resp.status_code != 200:
                 continue
             doc_json = doc_resp.json()
+            if isinstance(doc_json, dict) and doc_json.get("error"):
+                print(f"[WARN] 司法院 JDoc 略過 {jid}：{doc_json['error']}")
+                continue
             full_text = str(doc_json.get("JFULL", ""))
             if any(kw in full_text for kw in TARGET_KEYWORDS):
                 results.append(
@@ -222,7 +290,7 @@ def fetch_judicial_recent(session: requests.Session, seen_set: set[str], max_doc
                         "source_type": "JUDICIAL_DOC",
                         "publisher": "司法院開放資料",
                         "title": str(doc_json.get("JTITLE", jid)),
-                        "url": JUDICIAL_DOC_API.format(jid=jid),
+                        "url": JUDICIAL_PUBLIC_URL.format(jid=quote(jid, safe="")),
                         "text": full_text[:18000],
                         "dedup_key": jid,
                     }
@@ -355,24 +423,27 @@ def fetch_url_queue(seen_set: set[str], max_urls: int = 10) -> list[dict]:
 
 def extract_with_gemini(client: genai.Client, model_name: str, doc: dict) -> dict[str, Any]:
     prompt = f"標題：{doc['title']}\n來源：{doc['publisher']}\n\n正文：\n{doc['text']}"
-    response = client.models.generate_content(
+    interaction = client.interactions.create(
         model=model_name,
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            system_instruction=SYSTEM_PROMPT,
-            response_mime_type="application/json",
-            response_schema=RESPONSE_SCHEMA,
-            temperature=0.1,
-        ),
+        system_instruction=SYSTEM_PROMPT,
+        input=prompt,
+        response_format={
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": RESPONSE_SCHEMA,
+        },
+        store=False,
     )
-    return json.loads(response.text)
+    if not interaction.output_text:
+        raise ValueError("Gemini Interactions API 回傳空內容")
+    return json.loads(interaction.output_text)
 
 
 def main() -> None:
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise SystemExit("缺少環境變數 GEMINI_API_KEY")
-    model_name = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    model_name = os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
 
     seen = load_seen()
     seen_set = set(seen)
