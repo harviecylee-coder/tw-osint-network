@@ -258,6 +258,7 @@ def main() -> None:
     post_no_a3 = [c for c in post_grp if c.get("evidence_tier") != "A3_不起訴或無罪確定"]
 
     fisher_rows = []
+    fisher_stats = []
     for lbl, fn, drill_attr, extra_note in [
         ("社團滲透", lambda c: "社團滲透" in (c.get("tactic_tags") or ""), 'data-drill-tactic="社團滲透"', ""),
         ("介選金流", lambda c: "介選金流" in (c.get("tactic_tags") or ""), 'data-drill-tactic="介選金流"', ""),
@@ -290,6 +291,16 @@ def main() -> None:
 
         sub_tag = f'<br><span class="mono-sm">{extra_note}</span>' if extra_note else ""
         is_sz = bool(extra_note)
+        fisher_stats.append(
+            {
+                "label": lbl.rstrip("*"),
+                "pv_all": pv_all,
+                "pv_ex": pv_ex,
+                "p_ma_ex": p_ma_ex,
+                "p_post_ex": p_post_ex,
+                "is_sz": is_sz,
+            }
+        )
         fisher_rows.append(
             f'<tr class="click-row" {drill_attr} title="點擊下鑽檢視相關案件">'
             f'<td><strong>{lbl}</strong>{sub_tag}</td>'
@@ -713,6 +724,188 @@ def main() -> None:
             }
         )
     graph_js = {"entities": net_entities, "cases": net_cases, "edges": net_edges}
+
+    # ---- Dual-Track Auto-Insight Engine (Track 1: Deterministic Rule Engine + Track 2: AI Briefing) ----
+    try:
+        from generate_ai_insights import compute_fingerprint as _calc_fp
+        dataset_fingerprint = _calc_fp(cases, signals)
+    except Exception:
+        import hashlib as _hl
+        _h = _hl.sha256()
+        for _c in sorted(cases, key=lambda x: x.get("case_id", "")):
+            _h.update(("|".join([_c.get("case_id", ""), _c.get("disclosure_date", ""), _c.get("evidence_tier", "")]) + "\n").encode("utf-8"))
+        dataset_fingerprint = _h.hexdigest()[:16]
+
+    latest_disc_str = cases[0].get("disclosure_date", "") if cases else ""
+    cutoff_90_str = ""
+    if len(latest_disc_str) == 10:
+        try:
+            cutoff_90_str = (datetime.strptime(latest_disc_str, "%Y-%m-%d") - timedelta(days=90)).strftime("%Y-%m-%d")
+        except ValueError:
+            cutoff_90_str = ""
+    recent_90_cases = [c for c in cases if cutoff_90_str and c.get("disclosure_date", "") >= cutoff_90_str]
+    recent_90_ids = [c.get("case_id", "") for c in recent_90_cases]
+    chip_groups_js["recent_90d"] = {"label": f"近 90 天揭露（{cutoff_90_str}起）", "ids": recent_90_ids}
+
+    r90_a1 = sum(1 for c in recent_90_cases if c.get("evidence_tier") == "A1_判刑定讞")
+    r90_a2 = sum(1 for c in recent_90_cases if c.get("evidence_tier") == "A2_起訴或審理中")
+    r90_a3 = sum(1 for c in recent_90_cases if c.get("evidence_tier") == "A3_不起訴或無罪確定")
+    r90_tacs = collections.Counter()
+    for c in recent_90_cases:
+        for t in {x.strip() for x in (c.get("tactic_tags") or "").split(";") if x.strip()}:
+            r90_tacs[t] += 1
+    r90_top_tacs = "／".join(f"{t}({n})" for t, n in r90_tacs.most_common(3)) or "尚無新增"
+    r90_latest_btns = "".join(
+        f'<button type="button" class="ai-cite-btn" data-open-case="{html.escape(c["case_id"])}" '
+        f'title="{html.escape(c["case_title"])}">{html.escape(c["case_id"])} {html.escape(c["case_title"][:8])}…</button>'
+        for c in recent_90_cases[:4]
+    )
+
+    robust_sig_lbls = [f["label"] for f in fisher_stats if not f["is_sz"] and f["pv_all"] < 0.05 and f["pv_ex"] < 0.05]
+    marginal_lbls = [f["label"] for f in fisher_stats if not f["is_sz"] and not (f["pv_all"] < 0.05 and f["pv_ex"] < 0.05) and min(f["pv_all"], f["pv_ex"]) < 0.10]
+    persist_lbls = [f["label"] for f in fisher_stats if not f["is_sz"] and min(f["pv_all"], f["pv_ex"]) >= 0.10]
+    robust_txt = "、".join(robust_sig_lbls) if robust_sig_lbls else "無"
+    marginal_txt = "、".join(marginal_lbls) if marginal_lbls else "無"
+    persist_txt = "、".join(persist_lbls) if persist_lbls else "無"
+
+    non_a3_ranked = sorted(net_entities, key=lambda e: (-len(e["non_a3_ids"]), -e["degree"], e["label"]))
+    top3_brokers_txt = "、".join(f'{e["label"]}（{len(e["non_a3_ids"])}案）' for e in non_a3_ranked[:3])
+    top_pair_lbl = f'{top_pairs[0][0][0]}＋{top_pairs[0][0][1]}（{top_pairs[0][1]}案）' if top_pairs else "—"
+
+    rule_pulse_html = f'''
+      <div class="pulse-block" data-ep-group="fact">
+        <div class="pulse-head">
+          <div><span class="ep-tag ep-fact">● 實證規則引擎</span><strong>每次建置即時重算（零幻覺）</strong></div>
+          <span class="mono-sm">基準：{total_cases} 案 · 指紋 #{dataset_fingerprint[:8]}</span>
+        </div>
+        <div class="pulse-grid">
+          <div class="pulse-cell">
+            <div class="pulse-k">近期 90 天揭露脈動（{html.escape(cutoff_90_str)} 起）</div>
+            <div class="pulse-v">共 <strong>{len(recent_90_cases)} 案</strong>（定讞 {r90_a1} · 審理 {r90_a2} · 無罪 {r90_a3}）</div>
+            <div class="pulse-sub">高頻手法：{html.escape(r90_top_tacs)}</div>
+            <div class="ai-cites" style="margin-top:6px;">
+              <button type="button" class="ai-cite-btn ai-cite-strong" data-drill-group="recent_90d">下鑽近 90 天 {len(recent_90_cases)} 案 ›</button>
+              {r90_latest_btns}
+            </div>
+          </div>
+          <div class="pulse-cell">
+            <div class="pulse-k">Fisher 檢定自動結論判讀</div>
+            <div class="pulse-v">穩健顯著（剔除 A3 仍 p&lt;0.05）：<strong>{html.escape(robust_txt)}</strong></div>
+            <div class="pulse-sub">邊緣顯著：{html.escape(marginal_txt)} ｜ 跨時期持續未降：{html.escape(persist_txt)}（反滲透法為 2020 新法結構性零）。</div>
+          </div>
+          <div class="pulse-cell">
+            <div class="pulse-k">剔除無罪後核心結構摘要</div>
+            <div class="pulse-v">Top 3 非無罪節點：<strong>{html.escape(top3_brokers_txt)}</strong></div>
+            <div class="pulse-sub">最高頻複合手法：{html.escape(top_pair_lbl)}；目前另有 <strong>{total_pending} 則</strong>待審新訊佇列待人工查核。</div>
+          </div>
+        </div>
+      </div>'''
+
+    # Track 2: Independent AI Dynamic Strategic Briefing (reads data/ai_insights.json safely)
+    ai_path = DATA_DIR / "ai_insights.json"
+    ai_data: dict = {}
+    if ai_path.exists():
+        try:
+            ai_data = json.loads(ai_path.read_text(encoding="utf-8"))
+        except Exception:
+            ai_data = {}
+
+    case_title_map = {c.get("case_id", ""): c.get("case_title", "") for c in cases}
+    if ai_data and ai_data.get("status") == "ok" and isinstance(ai_data.get("insights"), dict):
+        ins = ai_data["insights"]
+        ai_fp = str(ai_data.get("dataset_fingerprint") or "")
+        ai_cnt = ai_data.get("case_count", 0)
+        ai_model = str(ai_data.get("model") or "Gemini")
+        ai_gen_at = str(ai_data.get("generated_at") or "")
+        is_synced = ai_fp == dataset_fingerprint
+        sync_pill = (
+            f'<span class="pill-badge tone-pos mini-badge">✓ 已同步主庫 #{ai_fp[:8]}</span>'
+            if is_synced
+            else f'<span class="pill-badge tone-warn mini-badge">◐ 主庫已更新（簡報基準 {ai_cnt} 案 ≠ 現行 {total_cases} 案，待排程自動重推）</span>'
+        )
+        val_info = ai_data.get("validation") or {}
+        val_valid = val_info.get("valid_cited_ids_count", 0)
+        val_stripped = len(val_info.get("stripped_invalid_ids") or [])
+
+        pat_cards = []
+        for p in (ins.get("emerging_patterns") or [])[:3]:
+            ep_lbl = p.get("epistemic_level") or "推論"
+            ep_cls = "ep-infer" if ep_lbl == "推論" else "ep-hyp"
+            ep_sym = "◐" if ep_lbl == "推論" else "◇"
+            cite_btns = "".join(
+                f'<button type="button" class="ai-cite-btn" data-open-case="{html.escape(cid)}" '
+                f'title="{html.escape(case_title_map.get(cid, cid))}">{html.escape(cid)} ›</button>'
+                for cid in (p.get("cited_case_ids") or [])
+                if cid in case_ids_set
+            )
+            pat_cards.append(
+                f'<div class="ai-pat-card">'
+                f'<span class="ep-tag {ep_cls}">{ep_sym} AI {html.escape(ep_lbl)}</span>'
+                f'<h4>{html.escape(p.get("title", ""))}</h4>'
+                f'<p>{html.escape(p.get("analysis", ""))}</p>'
+                f'<div class="ai-cites">{cite_btns}</div>'
+                f'</div>'
+            )
+
+        watch_rows = []
+        for w in (ins.get("watch_indicators") or [])[:3]:
+            watch_rows.append(
+                f'<div class="ai-watch-row">'
+                f'<strong>{html.escape(w.get("indicator", ""))}</strong>'
+                f'<span class="ai-trig">觸發條件：{html.escape(w.get("trigger_condition", ""))}</span>'
+                f'<div class="pulse-sub">{html.escape(w.get("rationale", ""))}</div>'
+                f'</div>'
+            )
+
+        counter_rows = []
+        for ch in (ins.get("counter_hypotheses") or [])[:2]:
+            counter_rows.append(
+                f'<div class="ai-counter-item">'
+                f'<strong>反證視角｜{html.escape(ch.get("angle", ""))}：</strong>'
+                f'{html.escape(ch.get("explanation", ""))}'
+                f'</div>'
+            )
+
+        ai_briefing_html = f'''
+      <div class="ai-block" data-ep-group="hyp">
+        <div class="pulse-head">
+          <div><span class="ep-tag ep-hyp">◇ AI 動態戰略簡報</span><strong>隨主庫異動自動重新推理（獨立於人工實證主幹）</strong></div>
+          <div class="ai-meta-bar">{sync_pill} <span class="mono-sm">{html.escape(ai_model)} · {html.escape(ai_gen_at)}</span></div>
+        </div>
+        <div class="ai-brief-box">{html.escape(ins.get("executive_brief", ""))}</div>
+        <div class="ai-pat-grid">{"".join(pat_cards)}</div>
+        <div class="grid-2" style="margin-top:10px;margin-bottom:0;">
+          <div class="pulse-cell">
+            <div class="pulse-k">AI 動態觀測指標與觸發條件</div>
+            {"".join(watch_rows)}
+          </div>
+          <div class="pulse-cell">
+            <div class="pulse-k">AI 反證與競爭假說提醒</div>
+            {"".join(counter_rows)}
+            <div class="c-note" style="margin-top:8px;">{html.escape(ins.get("confidence_note", ""))}</div>
+          </div>
+        </div>
+        <div class="c-note">防幻覺後驗稽核：所有引用案號皆經主庫比對（有效引用 {val_valid} 筆、剔除無效 {val_stripped} 筆）；點擊任一 <code>CASE-*</code> 膠囊可直接核對原始案件詳情。</div>
+      </div>'''
+    else:
+        ai_briefing_html = f'''
+      <div class="ai-block" data-ep-group="hyp">
+        <div class="pulse-head">
+          <div><span class="ep-tag ep-hyp">◇ AI 動態戰略簡報</span><strong>隨主庫異動自動重新推理</strong></div>
+          <span class="pill-badge tone-muted mini-badge">待 GitHub Actions 排程生成</span>
+        </div>
+        <div class="c-note" style="margin-top:0;">系統已就緒 <code>generate_ai_insights.py</code>（指紋 #{dataset_fingerprint[:8]}），將於下次 GitHub Actions 排程或手動觸發時，透過 Gemini Interactions API 自動讀取最新 {total_cases} 案統計快照並生成防幻覺驗證簡報。</div>
+      </div>'''
+
+    dual_auto_insight_card_html = f'''
+    <div class="card">
+      <div class="card-head">
+        <div class="c-title">雙軌自動洞見引擎（實證規則即時摘要 × AI 動態戰略簡報）</div>
+        <div class="c-sub">資料異動即自動重算與重推 · 絕不覆寫人工核定實證</div>
+      </div>
+      {rule_pulse_html}
+      {ai_briefing_html}
+    </div>'''
 
     # High-Precision Duplicate Detector for Pending Review Triage
     dup_stop = {
@@ -1168,6 +1361,41 @@ def main() -> None:
   .pillar-card h4{{font-size:13.5px;margin:5px 0 6px;line-height:1.35;}}
   .pillar-card p{{font-size:12.5px;color:var(--ink);line-height:1.6;opacity:0.92;}}
 
+  /* Dual-Track Auto-Insight Engine (Track 1 Rule Pulse + Track 2 AI Briefing) */
+  .pulse-block, .ai-block{{padding-top:10px;border-top:1px solid var(--line);margin-top:10px;}}
+  .pulse-block:first-of-type{{padding-top:0;border-top:none;margin-top:0;}}
+  .pulse-head{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 10px;margin-bottom:9px;font-size:12.5px;}}
+  .ai-meta-bar{{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}}
+  .pulse-grid{{display:grid;grid-template-columns:1fr;gap:10px;}}
+  @media(min-width:760px){{.pulse-grid{{grid-template-columns:repeat(3,1fr);}}}}
+  .pulse-cell{{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:11px 12px;min-width:0;}}
+  .pulse-k{{font-family:var(--font-mono);font-size:10.5px;font-weight:700;color:var(--muted);margin-bottom:4px;}}
+  .pulse-v{{font-size:13px;line-height:1.5;color:var(--ink);margin-bottom:4px;}}
+  .pulse-sub{{font-size:12px;line-height:1.52;color:var(--muted);}}
+  .ai-brief-box{{
+    background:var(--info-bg);border-left:3px solid var(--info);border-radius:7px;
+    padding:11px 13px;font-size:13.2px;line-height:1.62;color:var(--ink);margin-bottom:10px;
+  }}
+  .ai-pat-grid{{display:grid;grid-template-columns:1fr;gap:10px;}}
+  @media(min-width:760px){{.ai-pat-grid{{grid-template-columns:repeat(3,1fr);}}}}
+  .ai-pat-card{{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:11px 12px;display:flex;flex-direction:column;min-width:0;}}
+  .ai-pat-card h4{{font-size:13px;margin:5px 0 5px;line-height:1.38;}}
+  .ai-pat-card p{{font-size:12.2px;line-height:1.58;color:var(--ink);opacity:0.92;margin-bottom:8px;flex:1;}}
+  .ai-cites{{display:flex;flex-wrap:wrap;gap:5px;}}
+  .ai-cite-btn{{
+    border:1px solid var(--line-strong);background:var(--surface);color:var(--info);
+    font-family:var(--font-mono);font-size:10.5px;font-weight:600;padding:2px 7px;
+    border-radius:5px;cursor:pointer;transition:all 0.12s;
+  }}
+  .ai-cite-btn:hover{{background:var(--info);color:#FFFFFF;border-color:var(--info);}}
+  .ai-cite-strong{{background:var(--info-bg);border-color:var(--info);}}
+  .ai-watch-row{{padding:6px 0;border-bottom:1px solid var(--line);font-size:12.2px;line-height:1.5;}}
+  .ai-watch-row:last-child{{border-bottom:none;padding-bottom:0;}}
+  .ai-watch-row strong{{display:block;font-size:12.5px;color:var(--ink);}}
+  .ai-trig{{display:block;font-family:var(--font-mono);font-size:11px;color:var(--warn);margin:2px 0;}}
+  .ai-counter-item{{font-size:12.2px;line-height:1.55;color:var(--ink);padding:5px 0;border-bottom:1px solid var(--line);}}
+  .ai-counter-item:last-of-type{{border-bottom:none;}}
+
   /* Structure Tab: Interactive Heatmap & Pair Bars */
   .hm-wrap{{overflow-x:auto;}}
   .hm-table{{width:100%;border-collapse:separate;border-spacing:4px;font-variant-numeric:tabular-nums;}}
@@ -1584,7 +1812,7 @@ def main() -> None:
 
     <div class="card">
       <div class="c-title" style="margin-bottom:6px;">深度分析導航</div>
-      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">跨案實體關聯鏈、Fisher 敏感度檢定與中共戰略推估</div><div class="j-sub">5 條可點擊演化鏈 · 全案 vs 剔除無罪檢定 · 2027–2028 四大觀測指標</div></div><span class="j-go">看洞見 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">雙軌自動洞見引擎、演化鏈與 Fisher 敏感度檢定</div><div class="j-sub">近 90 天規則脈動 · AI 動態戰略簡報（案號防幻覺驗證）· 5 條跨時期演化鏈</div></div><span class="j-go">看洞見 ›</span></button>
       <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">實體網絡圖譜（支援隱藏無罪案）與 8 手法互動熱圖</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 全庫實體關聯對照</div></div><span class="j-go">看結構 ›</span></button>
       <button type="button" class="jump-btn" data-jump-tab="signals"><div><div class="j-main">查證爭議訊號與 AI 回填待審分流</div><div class="j-sub">已查證訊號 {total_signals} 則 · 自動回填待人工複核 {total_pending} 則（支援搜尋與 CSV 升格）</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
     </div>
@@ -1594,8 +1822,8 @@ def main() -> None:
   <section id="panel-insight" class="panel" role="tabpanel">
     <div class="ep-filter-bar">
       <div>
-        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">跨時期演化鏈、統計檢定與戰略推估</h2>
-        <div class="sub-line">每段判斷均依證據強度分層標記，並並列剔除 A3 無罪案之敏感度檢定與替代假說，避免過度推論。</div>
+        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">雙軌自動洞見、演化鏈與戰略推估</h2>
+        <div class="sub-line">每段判斷均依證據強度分層標記；規則引擎隨數據即時重算，AI 簡報隨主庫異動自動重推並獨立區隔。</div>
       </div>
       <div class="pill-scroll" style="flex:0 1 auto;" role="group" aria-label="知識論證據層級篩選">
         <button type="button" class="pill ep-pill active" data-ep-filter="all">全部層級</button>
@@ -1604,6 +1832,8 @@ def main() -> None:
         <button type="button" class="pill ep-pill" data-ep-filter="hyp">◇ 看待驗</button>
       </div>
     </div>
+
+    {dual_auto_insight_card_html}
 
     <div class="card">
       <div class="card-head">
@@ -1926,8 +2156,8 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    人本互動設計檢核 v6.3：<span style="white-space:nowrap;">案發年×揭露年雙視角 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 剔除無罪敏感度檢定 ✓</span> ｜ <span style="white-space:nowrap;">網絡圖譜隱藏 A3 無罪案 ✓</span> ｜ <span style="white-space:nowrap;">指標與中介 1:1 精準下鑽 ✓</span> ｜ <span style="white-space:nowrap;">桌機 1040px＋手機 375px 適配 ✓</span><br>
-    建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending})
+    人本互動設計檢核 v6.4：<span style="white-space:nowrap;">雙軌自動洞見（規則引擎×AI簡報）✓</span> ｜ <span style="white-space:nowrap;">案發年×揭露年雙視角 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 剔除無罪敏感度 ✓</span> ｜ <span style="white-space:nowrap;">網絡隱藏 A3 與 1:1 下鑽 ✓</span> ｜ <span style="white-space:nowrap;">桌機 1040px＋手機 375px ✓</span><br>
+    建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
 

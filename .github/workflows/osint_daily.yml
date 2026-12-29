@@ -5,6 +5,12 @@ on:
     # 每日台北時間 06:20（UTC 22:20）
     - cron: '20 22 * * *'
   workflow_dispatch:
+    inputs:
+      force_ai_insights:
+        description: '強制呼叫 Gemini 重新生成 AI 動態戰略簡報'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -35,6 +41,18 @@ jobs:
           JUDICIAL_USER: ${{ secrets.JUDICIAL_USER }}
           JUDICIAL_PASSWORD: ${{ secrets.JUDICIAL_PASSWORD }}
         run: python osint_daily_pipeline.py
+
+      - name: Refresh AI dynamic strategic briefing (fingerprint-gated)
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_INSIGHTS_MODEL: gemini-helium
+          GEMINI_MODEL: gemini-3.5-flash-lite
+        run: |
+          if [ "${{ github.event.inputs.force_ai_insights }}" = "true" ]; then
+            python generate_ai_insights.py --force
+          else
+            python generate_ai_insights.py
+          fi
 
       - name: Rebuild HTML report & GitHub Pages index
         run: python build_report.py
