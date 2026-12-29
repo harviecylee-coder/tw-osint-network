@@ -1,5 +1,5 @@
 """
-TW-OSINT 2000–2026 整合式情報看板 v7.0（以人為本的調查新聞視覺化與多維互動系統）
+TW-OSINT 2000–2026 整合式情報看板 v7.1（以人為本的調查新聞視覺化與多維互動系統）
 自動讀取 data/ 下的 CSV 與 pending_review.jsonl，產出：
   - taiwan_osint_report_v5.html（相容舊檔名）
   - index.html（供 GitHub Pages 直接使用）
@@ -232,10 +232,11 @@ def main() -> None:
 
     from osint_model import compute_osint_model
 
-    osint_model = compute_osint_model(cases)
+    osint_model = compute_osint_model(cases, signals)
     model_flow_svg = osint_model["flow_svg_html"]
     model_party_rows = osint_model["party_matrix_html"]
     model_domain_shift = osint_model["domain_shift_html"]
+    model_precursor_lag = osint_model["precursor_lag_html"]
     model_counts = osint_model["counts"]
 
     chip_groups_js = {
@@ -1151,7 +1152,7 @@ def main() -> None:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 系統化情報模型看板 v7.0</title>
+<title>TW-OSINT 2000–2026 系統化情報模型看板 v7.1</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -1773,7 +1774,7 @@ def main() -> None:
   }}
   .csv-btns{{display:flex;flex-wrap:wrap;gap:6px;}}
 
-  /* ---- v7.0 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
+  /* ---- v7.1 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
   .flow-scroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
   .flow-svg{{width:100%;height:auto;display:block;}}
   @media(max-width:720px){{.flow-scroll .flow-svg{{min-width:700px;}}}}
@@ -1808,6 +1809,68 @@ def main() -> None:
   .de-chip:hover{{border-color:var(--ink);color:var(--ink);background:var(--tint);}}
   .de-chip strong{{color:var(--ink);font-family:var(--font-mono);}}
 
+  /* ---- v7.1 Precursor-to-Prosecution Lag Model ---- */
+  .lag-kpi-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;}}
+  @media(min-width:760px){{.lag-kpi-grid{{grid-template-columns:repeat(4,minmax(0,1fr));}}}}
+  .lag-kpi{{
+    background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:10px 12px;min-width:0;
+  }}
+  .lag-kpi-v{{font-size:20px;font-weight:800;font-family:var(--font-mono);color:var(--ink);line-height:1.15;}}
+  .lag-kpi-v span{{font-size:11.5px;font-weight:600;color:var(--muted);}}
+  .lag-kpi-l{{font-size:12px;font-weight:700;color:var(--ink);margin-top:3px;}}
+  .lag-kpi-s{{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.35;}}
+  .lag-tracks{{display:flex;flex-direction:column;gap:12px;}}
+  .lag-track{{
+    background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0;
+  }}
+  .lag-head{{margin-bottom:10px;}}
+  .lag-title{{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13.5px;color:var(--ink);}}
+  .lag-sub{{font-size:11.8px;color:var(--muted);margin-top:4px;line-height:1.45;}}
+  .lag-rail{{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}}
+  .lag-phase{{display:flex;flex-wrap:wrap;align-items:center;gap:6px;max-width:100%;}}
+  .lag-phase-jud{{
+    padding:5px 8px;border-radius:9px;background:var(--surface);border:1px solid var(--line);
+  }}
+  .lag-arrow{{color:var(--muted);font-size:12px;font-weight:700;user-select:none;}}
+  .lag-divider{{
+    font-size:10.5px;font-weight:700;font-family:var(--font-mono);color:var(--risk);
+    background:var(--risk-bg);border:1px solid var(--risk);border-radius:999px;
+    padding:2px 8px;white-space:nowrap;
+  }}
+  .lag-node{{
+    display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;
+    padding:6px 9px;border-radius:8px;background:var(--surface);color:var(--ink);
+    border:1px solid var(--line-strong);cursor:pointer;text-align:left;max-width:100%;
+    transition:transform 0.12s ease,border-color 0.12s ease,background 0.12s ease;
+  }}
+  .lag-node:hover{{transform:translateY(-1px);border-color:var(--ink);background:var(--tint);}}
+  .lag-node.is-sig{{border-style:dashed;border-color:var(--warn);}}
+  .lag-node.is-law{{border-style:solid;border-color:var(--info);background:var(--info-bg);}}
+  .lag-node.is-case{{border-style:solid;border-color:var(--risk);background:var(--risk-bg);}}
+  .lag-node.is-a2{{border-style:solid;border-color:var(--warn);background:var(--warn-bg);}}
+  .lag-node.is-a3{{border-style:solid;border-color:var(--pos);background:var(--pos-bg);}}
+  .lag-yr{{font-size:10.5px;font-family:var(--font-mono);font-weight:700;color:var(--muted);}}
+  .lag-lbl{{font-size:12px;font-weight:700;color:var(--ink);line-height:1.3;}}
+  .lag-tag{{font-size:10px;font-weight:700;color:var(--muted);}}
+  .lag-node.is-case .lag-tag{{color:var(--risk);}}
+  .lag-node.is-law .lag-tag{{color:var(--info);}}
+  .lag-node.is-a2 .lag-tag{{color:var(--warn);}}
+  .lag-node.is-a3 .lag-tag{{color:var(--pos);}}
+  .lag-note-box{{
+    margin-top:12px;padding:12px 14px;border-radius:9px;
+    background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--warn);
+    font-size:12.2px;line-height:1.58;color:var(--ink);
+  }}
+  .lag-note-cols{{
+    display:grid;grid-template-columns:1fr;gap:10px;margin-top:8px;color:var(--ink);opacity:0.92;
+  }}
+  @media(min-width:760px){{.lag-note-cols{{grid-template-columns:repeat(3,minmax(0,1fr));}}}}
+  .inline-sig-link{{
+    border:none;background:var(--info-bg);color:var(--info);font-family:var(--font-mono);
+    font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;cursor:pointer;
+  }}
+  .inline-sig-link:hover{{text-decoration:underline;}}
+
   .audit{{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
 </style>
 </head>
@@ -1815,7 +1878,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v7.0 系統模型 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v7.1 系統模型 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -2048,6 +2111,18 @@ def main() -> None:
       </div>
       <div class="de-list">{model_domain_shift}</div>
       <div class="c-note">結構判讀：陳時期（100% 集中軍情／國軍／府院）與馬時期以傳統軍情為主；蔡時期擴散至國會與社團；賴時期已全面外溢至基層宮廟里長、政黨選舉，並首度出現<strong>半導體核心關鍵技術竊密</strong>（含丁小琥共諜網衍生之台積電「藍海計畫」案）與<strong>權宜輪拖斷海纜</strong>定罪案。</div>
+    </div>
+
+    <!-- Layer 3B: Precursor-to-Prosecution Lag Model (v7.1) -->
+    <div class="card" id="precursor-lag-card" data-ep-group="fact">
+      <div class="card-head">
+        <div>
+          <div class="c-title">統戰前導訊號 → 司法案爆發時差模型（2009–2026）</div>
+          <div class="c-sub">破除「為何宮廟與里長到 2023–2026 才出現新聞」的視差 · 虛線＝早期前導訊號（點擊跳轉訊號庫）· 實線＝司法案件（點擊開抽屜）</div>
+        </div>
+        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3B 層｜前導時差</span>
+      </div>
+      {model_precursor_lag}
     </div>
 
     <div class="card">
@@ -2388,7 +2463,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    首席設計師系統整合檢核 v7.0（2000–2026 四層滲透模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
+    首席設計師系統整合檢核 v7.1（2000–2026 四層滲透＋前導時差模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">前導至司法時差模型 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -3631,7 +3706,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v7.0｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v7.1｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
 
 
 if __name__ == "__main__":

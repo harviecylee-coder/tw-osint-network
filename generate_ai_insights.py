@@ -45,7 +45,8 @@ SYSTEM_PROMPT = """你是一位嚴謹的台灣國安司法與公開來源情報�
 3. 禁止編造任何案號或案件編號：所有 cited_case_ids 必須嚴格選自輸入清單中實際存在的 CASE-YYYY-NNN，不得杜撰。
 4. 嚴禁犯法制創設謬誤：反滲透法於 2020 年 1 月施行，陳／馬時期 0% 屬結構性零，不可據此推論早期完全無介選；2000–2008 年新聞數位庫存較稀疏，早期案量偏低可能反映資料可得性而非實際滲透強度；亦不可把「累計起訴中已定讞比例」直接當作最終結案定罪率（須留意右截斷）。
 5. 必須提出具建設性的「反證／競爭假說」（如執法密度變化、選舉週期檢舉潮、媒體近因偏誤、司法審理時滯），協助讀者避免過度推論。
-6. 嚴守政黨中立與防生態謬誤：藍、綠、白主流政黨皆存在個別黨員、幕僚或候選人涉案暴露，嚴禁將個人節點涉案過度推論為任何主流政黨整體「賣台」或「成為代理人」，須明確區隔個別人員違法與組織核心系統性涉案；對於外商設備商營業秘密案（如東京威力科創案），亦須明確區隔其與中共情治指揮案之性質差異。"""
+6. 嚴守政黨中立與防生態謬誤：藍、綠、白主流政黨皆存在個別黨員、幕僚或候選人涉案暴露，嚴禁將個人節點涉案過度推論為任何主流政黨整體「賣台」或「成為代理人」，須明確區隔個別人員違法與組織核心系統性涉案；對於外商設備商營業秘密案（如東京威力科創案），亦須明確區隔其與中共情治指揮案之性質差異。
+7. 區辨「前導統戰鋪網」與「司法爆發時差」：宮廟（2009 媽祖週、2014 兩岸交流基地、2018 宗教局併統戰部）與里長（2015 平潭交流、2016 北市百名里長赴滬、2017 一代一線、2019 社區助理開罰）皆有長達 10–16 年的前導統戰訊號，至 2020《反滲透法》與 2022《國安法》核心技術修法後才大規模進入檢調偵審；解讀 2023–2026 案量攀升時須兼顧此一歷史前導與法制時差。"""
 
 INSIGHTS_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -288,16 +289,36 @@ def build_evidence_snapshot(
         for s in sorted(signals, key=lambda x: x.get("first_reported_date", ""), reverse=True)[:10]
     ]
 
+    precursor_signals_compact = [
+        {
+            "signal_id": s.get("signal_id", ""),
+            "date": s.get("first_reported_date", ""),
+            "domain": s.get("domain_category", ""),
+            "title": s.get("signal_title", ""),
+            "promoted_case_id": s.get("promoted_case_id", ""),
+        }
+        for s in sorted(signals, key=lambda x: x.get("first_reported_date", ""))
+        if (s.get("first_reported_date") or "") < "2022-01-01"
+    ]
+
+    signals_by_era = {
+        "2000-2008_陳時期": sum(1 for s in signals if (s.get("first_reported_date") or "") < "2008-05-20"),
+        "2008-2016_馬時期": sum(1 for s in signals if "2008-05-20" <= (s.get("first_reported_date") or "") < "2016-05-20"),
+        "2016-2024_蔡時期": sum(1 for s in signals if "2016-05-20" <= (s.get("first_reported_date") or "") < "2024-05-20"),
+        "2024-2026_賴時期": sum(1 for s in signals if (s.get("first_reported_date") or "") >= "2024-05-20"),
+    }
+
     return {
         "as_of_disclosure_date": latest_date_str,
         "total_cases": len(cases),
         "total_signals": len(signals),
+        "signals_by_era": signals_by_era,
         "pending_review_count": pending_cnt,
         "era_counts": era_counts,
         "tier_counts": tier_counts,
         "top_start_years": dict(start_year_counts.most_common(6)),
         "tactic_counts": dict(tactic_counts.most_common()),
-        "target_domains_note": "涵蓋國軍軍情、府院國會、基層里長宮廟、政黨媒體與新納入之半導體核心關鍵技術與海纜基礎設施",
+        "target_domains_note": "涵蓋國軍軍情、府院國會、基層里長宮廟、政黨媒體與新納入之半導體核心關鍵技術與海纜基礎設施；並涵蓋 2003–2021 早期宮廟與里長前導統戰訊號",
         "top_cooccurrence_pairs": [
             {"pair": f"{a}+{b}", "count": cnt} for (a, b), cnt in pairs.most_common(6)
         ],
@@ -320,6 +341,7 @@ def build_evidence_snapshot(
         "fisher_sensitivity": fisher_summary,
         "latest_24_cases": latest_cases_compact,
         "early_origin_cases_2000_2007": early_origin_cases,
+        "precursor_signals_2003_2021": precursor_signals_compact,
         "latest_10_signals": recent_signals_compact,
     }
 

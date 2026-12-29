@@ -1,10 +1,10 @@
 """
-TW-OSINT 2000–2026 四層系統化分析模型引擎（v7.0）
+TW-OSINT 2000–2026 四層系統化分析模型引擎（v7.1）
 職責：
   1. Layer 1：端對端滲透流向架構（Origin -> Macro Tactic -> Target Domain -> Judicial Tier）＋互動式 SVG Sankey 流向圖。
   2. Layer 2：政黨與組織暴露度中立量化矩陣（嚴格區隔「促統外圍組織核心涉案」與「跨黨派主流政黨個別成員暴露」，杜絕生態謬誤）。
-  3. Layer 3：五大目標領域 × 五時期結構位移矩陣（2000–2026 演化圖譜）。
-  4. 所有模型節點與欄位皆回傳精準 case_ids 清單，支援看板 1:1 可稽核下鑽。
+  3. Layer 3：五大目標領域 × 五時期結構位移矩陣（2000–2026 演化圖譜）＋前導統戰訊號 → 司法案爆發時差模型（Precursor-to-Prosecution Lag）。
+  4. 所有模型節點與欄位皆回傳精準 case_ids 或 signal_id 清單，支援看板 1:1 可稽核下鑽。
 """
 from __future__ import annotations
 
@@ -272,9 +272,192 @@ def build_sankey_svg(
     )
 
 
-def compute_osint_model(cases: list[dict[str, str]]) -> dict[str, Any]:
-    """Compute all 3 systematized model layers + drilldown groups from cases."""
+def _year_of_date(s: str) -> int | None:
+    s = (s or "").strip()
+    if len(s) >= 4 and s[:4].isdigit():
+        return int(s[:4])
+    return None
+
+
+def build_precursor_lag_html(
+    cases: list[dict[str, str]],
+    signals: list[dict[str, str]],
+) -> tuple[str, dict[str, Any]]:
+    """Build Precursor-to-Prosecution Lag Model (統戰前導訊號 → 司法案爆發時差模型)."""
+    case_map = {c.get("case_id", ""): c for c in cases if c.get("case_id")}
+    sig_map = {s.get("signal_id", ""): s for s in signals if s.get("signal_id")}
+
+    # Dynamic era distribution of verified signals (pre-2022 precursor vs post-2022)
+    pre_2022_sigs = [s for s in signals if (s.get("first_reported_date") or "") < "2022-01-01"]
+    temple_pre = [s for s in pre_2022_sigs if s.get("domain_category") == "宮廟宗教"]
+    chief_pre = [s for s in pre_2022_sigs if s.get("domain_category") == "里長基層"]
+
+    def _compute_lag(start_sig_id: str, end_case_id: str, fallback: int) -> int:
+        sy = _year_of_date(sig_map.get(start_sig_id, {}).get("first_reported_date", ""))
+        ey = _year_of_date(case_map.get(end_case_id, {}).get("disclosure_date", ""))
+        if sy and ey and ey >= sy:
+            return ey - sy
+        return fallback
+
+    lag_temple = _compute_lag("SIG-2009-001", "CASE-2025-005", 16)
+    lag_chief = _compute_lag("SIG-2015-003", "CASE-2025-013", 10)
+    lag_tech = _compute_lag("SIG-2021-001", "CASE-2026-026", 5)
+
+    track_specs = [
+        {
+            "title": "宮廟與民間信仰軌",
+            "lag_label": f"前導 → 司法時差 約 {lag_temple} 年",
+            "lag_tone": "tone-warn",
+            "subtitle": "2009 進香交流平台化 → 2018 國宗局併入中央統戰部 → 2025–2026 轉入宮廟問事與媽祖交流吸收現役軍人定讞",
+            "precursor": [
+                ("sig", "SIG-2009-001", "2009", "海峽論壇媽祖週", "前導鋪網", "is-sig"),
+                ("sig", "SIG-2014-001", "2014", "兩岸交流基地擴建", "祖廟據點", "is-sig"),
+                ("sig", "SIG-2018-001", "2018", "宗教局併入統戰部", "機構整併", "is-law"),
+                ("sig", "SIG-2021-002", "2021", "國防院／IORG 警示", "實證前警", "is-sig"),
+            ],
+            "divider": "觸及國安紅線",
+            "judicial": [
+                ("case", "CASE-2025-005", "2025", "蘆洲宮廟主委共諜案", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2026-007", "2026", "丁小琥媽祖網 6 軍人案", "A1 定讞", "is-case", ""),
+            ],
+        },
+        {
+            "title": "村里長基層組織軌",
+            "lag_label": f"前導 → 司法時差 約 {lag_chief} 年",
+            "lag_tone": "tone-info",
+            "subtitle": "2015 村里長論壇常態化 → 2017「一代一線」與里長總會草案 → 2020《反滲透法》施行後始進入檢調偵審分化",
+            "precursor": [
+                ("sig", "SIG-2015-003", "2015", "平潭／廈門社區論壇", "前導鋪網", "is-sig"),
+                ("sig", "SIG-2016-001", "2016", "北市 133 里長赴滬招待", "爭議浮現", "is-sig"),
+                ("sig", "SIG-2017-001", "2017", "一代一線／里長總會草案", "方針轉向", "is-sig"),
+                ("sig", "SIG-2019-001", "2019", "台籍社區助理／里長開罰", "行政裁罰", "is-sig"),
+                ("sig", "SIG-2020-001", "2020", "反滲透法正式施行", "法制紅線", "is-law"),
+            ],
+            "divider": "進入大選偵審",
+            "judicial": [
+                ("case", "CASE-2025-013", "2025", "文山 21 里長赴滬不起訴", "A3 不起訴", "is-a3", "↔"),
+                ("case", "CASE-2026-004", "2026", "土城青山里長二審有罪", "A2 審理", "is-a2", ""),
+            ],
+        },
+        {
+            "title": "科技供應鏈與關鍵基建軌",
+            "lag_label": f"前導 → 司法時差 約 {lag_tech} 年",
+            "lag_tone": "tone-risk",
+            "subtitle": "2021 中資違法挖角半導體人才潮 → 催生 2022《國安法》核心關鍵技術修法 → 2025–2026 海纜與台積電案爆發",
+            "precursor": [
+                ("sig", "SIG-2021-001", "2021", "比特大陸／瀚薪挖角潮", "前導挖角", "is-sig"),
+                ("sig", "SIG-2025-003", "2025/01", "順興 39 外海斷纜警示", "灰區試探", "is-sig"),
+            ],
+            "divider": "國安／電信定罪",
+            "judicial": [
+                ("case", "CASE-2025-016", "2025/06", "宏泰 58 拖斷台澎海纜", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2026-026", "2026", "台積電藍海計畫核心技術", "A2 起訴", "is-a2", ""),
+            ],
+        },
+    ]
+
+    # Top compact KPI strip
+    kpi_html = (
+        '<div class="lag-kpi-grid">'
+        f'<div class="lag-kpi"><div class="lag-kpi-v">{len(pre_2022_sigs)}<span> 則</span></div>'
+        f'<div class="lag-kpi-l">2003–2021 早期前導訊號</div>'
+        f'<div class="lag-kpi-s">含宮廟 {len(temple_pre)} 則 · 里長 {len(chief_pre)} 則</div></div>'
+        f'<div class="lag-kpi"><div class="lag-kpi-v">~{lag_temple}<span> 年</span></div>'
+        '<div class="lag-kpi-l">宮廟信仰軌：前導→定讞時差</div>'
+        '<div class="lag-kpi-s">2009 媽祖週 → 2025 蘆洲宮廟案</div></div>'
+        f'<div class="lag-kpi"><div class="lag-kpi-v">~{lag_chief}<span> 年</span></div>'
+        '<div class="lag-kpi-l">村里長軌：前導→偵審時差</div>'
+        '<div class="lag-kpi-s">2015 平潭交流 → 2020 修法 → 2025</div></div>'
+        f'<div class="lag-kpi"><div class="lag-kpi-v">~{lag_tech}<span> 年</span></div>'
+        '<div class="lag-kpi-l">科技／基建軌：挖角→起訴時差</div>'
+        '<div class="lag-kpi-s">2021 挖角潮 → 2022 修法 → 2026</div></div>'
+        '</div>'
+    )
+
+    def _render_node(kind: str, ref_id: str, yr: str, label: str, badge: str, css_cls: str) -> str:
+        if kind == "sig" and ref_id in sig_map:
+            s_title = sig_map[ref_id].get("signal_title", label)
+            return (
+                f'<button type="button" class="lag-node {css_cls}" data-open-sig="{html.escape(ref_id)}" '
+                f'title="點擊定位查證訊號 {html.escape(ref_id)}：{html.escape(s_title)}">'
+                f'<span class="lag-yr">{html.escape(yr)}</span>'
+                f'<span class="lag-lbl">{html.escape(label)}</span>'
+                f'<span class="lag-tag">{html.escape(badge)}</span></button>'
+            )
+        if kind == "case" and ref_id in case_map:
+            c_title = case_map[ref_id].get("case_title", label)
+            return (
+                f'<button type="button" class="lag-node {css_cls}" data-open-case="{html.escape(ref_id)}" '
+                f'title="點擊開啟案件詳情 {html.escape(ref_id)}：{html.escape(c_title)}">'
+                f'<span class="lag-yr">{html.escape(yr)}</span>'
+                f'<span class="lag-lbl">{html.escape(label)}</span>'
+                f'<span class="lag-tag">{html.escape(badge)}</span></button>'
+            )
+        return (
+            f'<span class="lag-node {css_cls}">'
+            f'<span class="lag-yr">{html.escape(yr)}</span>'
+            f'<span class="lag-lbl">{html.escape(label)}</span>'
+            f'<span class="lag-tag">{html.escape(badge)}</span></span>'
+        )
+
+    tracks_html: list[str] = []
+    for tr in track_specs:
+        pre_parts: list[str] = []
+        for idx, (kind, ref_id, yr, label, badge, css_cls) in enumerate(tr["precursor"]):
+            if idx > 0:
+                pre_parts.append('<span class="lag-arrow" aria-hidden="true">→</span>')
+            pre_parts.append(_render_node(kind, ref_id, yr, label, badge, css_cls))
+
+        jud_parts: list[str] = [
+            f'<span class="lag-divider" aria-hidden="true">⇒ {html.escape(tr["divider"])} ⇒</span>'
+        ]
+        for kind, ref_id, yr, label, badge, css_cls, sep in tr["judicial"]:
+            jud_parts.append(_render_node(kind, ref_id, yr, label, badge, css_cls))
+            if sep:
+                jud_parts.append(f'<span class="lag-arrow" aria-hidden="true">{html.escape(sep)}</span>')
+
+        tracks_html.append(
+            '<div class="lag-track">'
+            '<div class="lag-head">'
+            f'<div class="lag-title"><strong>{html.escape(tr["title"])}</strong>'
+            f'<span class="pill-badge {tr["lag_tone"]} mini-badge">{html.escape(tr["lag_label"])}</span></div>'
+            f'<div class="lag-sub">{html.escape(tr["subtitle"])}</div>'
+            '</div>'
+            '<div class="lag-rail">'
+            f'<div class="lag-phase">{"".join(pre_parts)}</div>'
+            f'<div class="lag-phase lag-phase-jud">{"".join(jud_parts)}</div>'
+            '</div>'
+            '</div>'
+        )
+
+    lag_explain_html = (
+        '<div class="lag-note-box">'
+        '<strong>為何宮廟與里長案件集中在 2023–2026 才大量曝光？（三層結構性時差）</strong>'
+        '<div class="lag-note-cols">'
+        '<div><strong>① 鋪網期未觸刑責（2009–2019）：</strong>台辦與統戰部先以進香團、兩岸交流基地與村里長社區論壇建立長期聯絡網；在未涉金流對價或刺探軍機前，屬灰色統戰而非刑事犯罪。</div>'
+        '<div><strong>② 法律工具箱補齊（2020／2022）：</strong>2020 年 1 月《反滲透法》施行、2022 年《國安法》新增經濟間諜與核心關鍵技術條文，檢調才具備偵辦境外資助介選與半導體竊密的法定構成要件。</div>'
+        '<div><strong>③ 跨界紅線與司法高門檻：</strong>當宮廟／里長網絡轉用於吸收現役軍人或選舉動員時即進入檢調追訴；同時法務部統計反滲透法起訴定罪確定率僅 <strong>3.94%</strong>（'
+        '<button type="button" class="inline-sig-link" data-open-sig="SIG-2026-006">SIG-2026-006</button>'
+        '），顯示法院仍嚴格區分正常宗教／基層交流與違法滲透。</div>'
+        '</div></div>'
+    )
+
+    stats = {
+        "pre_2022_signals": len(pre_2022_sigs),
+        "temple_precursor_signals": len(temple_pre),
+        "chief_precursor_signals": len(chief_pre),
+        "lag_years": {"temple": lag_temple, "chief": lag_chief, "tech_infra": lag_tech},
+    }
+    return kpi_html + '<div class="lag-tracks">' + "".join(tracks_html) + "</div>" + lag_explain_html, stats
+
+
+def compute_osint_model(
+    cases: list[dict[str, str]],
+    signals: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
+    """Compute all systematized model layers + Precursor-to-Prosecution Lag + drilldown groups."""
     total = len(cases)
+    signals = signals or []
     drill_groups: dict[str, dict[str, Any]] = {}
 
     # Annotate every case deterministically
@@ -414,11 +597,16 @@ def compute_osint_model(cases: list[dict[str, str]]) -> dict[str, Any]:
         )
     domain_shift_html = "".join(dom_era_rows)
 
+    # ---- Layer 3B: Precursor-to-Prosecution Lag Model ----
+    precursor_lag_html, precursor_stats = build_precursor_lag_html(cases, signals)
+
     return {
         "flow_svg_html": flow_svg_html,
         "party_matrix_html": party_matrix_html,
         "party_summary": party_summary,
         "domain_shift_html": domain_shift_html,
+        "precursor_lag_html": precursor_lag_html,
+        "precursor_stats": precursor_stats,
         "drill_groups": drill_groups,
         "counts": {
             "total": total,
@@ -436,8 +624,10 @@ if __name__ == "__main__":
     from pathlib import Path
 
     rows = list(csv.DictReader(open(Path("data/cases_all_v4.csv"), encoding="utf-8-sig")))
-    res = compute_osint_model(rows)
+    sigs = list(csv.DictReader(open(Path("data/signals_all_v2.csv"), encoding="utf-8-sig")))
+    res = compute_osint_model(rows, sigs)
     print("Domain counts:", res["counts"])
+    print("Precursor lag stats:", res["precursor_stats"])
     print("\nParty Exposure Matrix:")
     for p in res["party_summary"]:
         print(f"  {p['label']:32s} | tot={p['total']:2d} | A1={p['a1']} A2={p['a2']} A3={p['a3']} B={p['b']} | {p['ids']}")
