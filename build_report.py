@@ -557,7 +557,136 @@ def main() -> None:
             }
         )
 
-    # Signals & Pending JSON payload (enables client-side search, split triage, and pagination!)
+    # Entity-Case Bipartite Network Graph Data (dynamic broker centrality & clusters)
+    entity_defs = [
+        ("ENT-CCP-MIL", "中共軍情／國安部", "ccp", ["military"], "情治", ["解放軍", "國安部", "情治", "軍情", "中共情工", "情工"]),
+        ("ENT-CCP-UF", "台辦／統戰部", "ccp", ["party_org", "civic_temple"], "台辦", ["台辦", "統戰部", "國台辦"]),
+        ("ENT-FIN-UG", "地下匯兌／虛擬幣", "broker", ["fin_media", "military"], "地下匯兌", ["地下匯兌", "虛擬貨幣", "泰達幣", "標會"]),
+        ("ENT-ORG-TUP", "統促黨", "broker", ["party_org", "civic_temple", "fin_media"], "統促黨", ["統促黨", "中華統一促進黨"]),
+        ("ENT-ORG-BIZ", "台商／退軍協會", "broker", ["party_org", "military"], "協會", ["台商", "退伍軍人", "商圈", "交流協會", "同鄉會"]),
+        ("ENT-BRK-WOL", "臥龍會／債務放款網", "broker", ["military", "fin_media"], "放款", ["臥龍會", "放款", "欠債", "簽賭", "地下錢莊"]),
+        ("ENT-BRK-DIN", "丁小琥網絡", "broker", ["military", "civic_temple"], "丁小琥", ["丁小琥", "周宇平"]),
+        ("ENT-BRK-ZHO", "周泓旭／星火網", "broker", ["party_org"], "周泓旭", ["周泓旭", "王炳忠"]),
+        ("ENT-ORG-MIN", "中華婦聯／同心會", "broker", ["party_org"], "何建華", ["婦女聯合會", "何建華", "愛國同心會", "張秀葉"]),
+        ("ENT-ORG-NEW", "復康聯盟／台共黨", "broker", ["party_org", "military"], "復康", ["復康聯盟黨", "屈宏義", "人民共產黨", "林德旺"]),
+        ("ENT-CIV-VIL", "基層里長網絡", "civic", ["civic_temple", "party_org"], "里長", ["里長", "村里長"]),
+        ("ENT-CIV-TMP", "宮廟／媽祖系統", "civic", ["civic_temple", "military"], "宮廟", ["宮廟", "媽祖", "寺廟", "宗教", "神明"]),
+        ("ENT-MED-COG", "媒體／廣播網紅", "civic", ["fin_media", "party_org"], "媒體認知", ["主播", "記者", "廣播", "電台", "假民調", "媒體認知"]),
+        ("ENT-MIL-ARM", "陸軍體系", "mil", ["military"], "陸軍", ["陸軍"]),
+        ("ENT-MIL-AIR", "空軍體系", "mil", ["military"], "空軍", ["空軍"]),
+        ("ENT-MIL-NAV", "海軍／海巡體系", "mil", ["military"], "海軍", ["海軍", "海巡"]),
+        ("ENT-MIL-MIB", "軍情局體系", "mil", ["military"], "軍情局", ["軍情局"]),
+        ("ENT-MIL-MP", "憲兵／資通電軍", "mil", ["military"], "憲兵", ["憲兵", "資通電"]),
+    ]
+
+    net_entities = []
+    net_edges = []
+    connected_case_ids: set[str] = set()
+    era_order = {"馬時期": 1, "蔡時期": 2, "賴時期": 3, "跨時期": 4}
+    for eid, label, role, clusters, drill_q, kws in entity_defs:
+        matched_ids = []
+        eras_hit = set()
+        for c in cases:
+            hay = c.get("case_title", "") + " " + c.get("summary_neutral", "") + " " + c.get("tactic_tags", "")
+            if any(k in hay for k in kws):
+                cid = c.get("case_id", "")
+                matched_ids.append(cid)
+                eras_hit.add(short_era(c.get("era_period", "")))
+                net_edges.append({"source": eid, "target": cid})
+                connected_case_ids.add(cid)
+        if matched_ids:
+            net_entities.append(
+                {
+                    "id": eid,
+                    "label": label,
+                    "role": role,
+                    "clusters": clusters,
+                    "drill_q": drill_q,
+                    "degree": len(matched_ids),
+                    "eras": sorted(eras_hit, key=lambda x: era_order.get(x, 9)),
+                    "case_ids": matched_ids,
+                }
+            )
+    net_entities.sort(key=lambda e: (-e["degree"], -len(e["eras"]), e["label"]))
+
+    net_cases = []
+    for c in cases:
+        cid = c.get("case_id", "")
+        if cid not in connected_case_ids:
+            continue
+        b_txt, t_cls = tier_badge(c.get("evidence_tier", ""))
+        net_cases.append(
+            {
+                "id": cid,
+                "label": c.get("case_title", "")[:16],
+                "title": c.get("case_title", ""),
+                "era": short_era(c.get("era_period", "")),
+                "year": (c.get("disclosure_date") or "")[:4],
+                "tier": c.get("evidence_tier", ""),
+                "badge": b_txt,
+                "tone": t_cls,
+            }
+        )
+    graph_js = {"entities": net_entities, "cases": net_cases, "edges": net_edges}
+
+    # High-Precision Duplicate Detector for Pending Review Triage
+    dup_stop = {
+        "共諜", "國安", "安全", "判刑", "定讞", "起訴", "案件", "中共", "中國", "台灣", "兩岸", "滲透",
+        "發展", "組織", "洩密", "軍人", "軍官", "退役", "現役", "報導", "新聞", "自由", "時報", "中央",
+        "公視", "檢調", "檢方", "法院", "最高", "宣判", "違反", "條例", "金流", "介選", "旅遊", "招待",
+        "里長", "宮廟", "統戰", "涉案", "遭約", "約談", "涉共", "大陸", "吸收", "機密", "軍事", "國軍",
+        "政府", "總統", "大選", "記者", "主播", "士官", "中校", "上校", "少校", "中將", "少將", "台商",
+        "協會", "政黨", "社會", "反滲", "透法", "安法", "國安法", "反滲透", "滲透法", "國家安", "全法",
+        "陸海空", "空軍刑", "軍刑法", "判刑定", "無罪確", "定讞案", "赴中旅", "中旅遊", "免費旅", "落地招",
+        "地招待", "接受中", "受中共", "中共資", "共資助", "發展組", "展組織", "軍事機", "事機密", "涉反滲",
+        "共諜案", "地檢署", "士官兵", "軍人拍", "投降片", "拍投降", "拍攝投", "攝投降", "判無罪", "獲判無",
+        "無罪定", "有期徒", "期徒刑", "徒刑定", "退役軍", "現役軍", "退役上", "現役士", "涉共諜", "淪共諜",
+        "選罷法", "收中共", "在台發", "台發展", "違反國", "反國安", "台灣人", "中華統", "華統一", "統一促",
+        "促進黨", "統促黨", "民進黨", "共產黨", "宮廟吸", "中國勢", "橋頭地", "頭地檢", "新北地", "台北地",
+    }
+
+    def extract_sig_tokens(text: str) -> set[str]:
+        # Remove digits and sentence duration units so "判4年" / "10年" don't cause false duplicates
+        cleaned = re.sub(r"[0-9０-９一二三四五六七八九十百千萬億]+[年月日個半]*", " ", text or "")
+        cleaned = re.sub(r"[^\u4e00-\u9fffA-Za-z]", " ", cleaned)
+        out: set[str] = set()
+        for chunk in cleaned.split():
+            for n in (3, 2):
+                for i in range(len(chunk) - n + 1):
+                    g = chunk[i : i + n]
+                    if g not in dup_stop and len(g.strip()) == n:
+                        out.add(g)
+        return out
+
+    case_dup_index = [
+        (c, extract_sig_tokens(c.get("case_title", "")), extract_sig_tokens(c.get("summary_neutral", "")[:100]))
+        for c in cases
+    ]
+
+    def find_dup_case(ext_title: str, raw_title: str, summ: str) -> tuple[str, str, list[str]]:
+        ptoks = extract_sig_tokens(f"{ext_title} {raw_title} {summ[:90]}")
+        best: tuple[int, dict, list[str]] | None = None
+        for c, t_toks, s_toks in case_dup_index:
+            hit_t3 = [w for w in (ptoks & t_toks) if len(w) == 3]
+            hit_s3 = [w for w in (ptoks & s_toks) if len(w) == 3 and w not in hit_t3]
+            hit_t2 = [w for w in (ptoks & t_toks) if len(w) == 2]
+            score = len(hit_t3) * 8 + len(hit_s3) * 4 + len(hit_t2) * 2
+            if not best or score > best[0]:
+                terms = (hit_t3 + hit_s3 + hit_t2)[:3]
+                best = (score, c, terms)
+        if best and best[0] >= 12:
+            return best[1].get("case_id", ""), best[1].get("case_title", ""), best[2]
+        return "", "", []
+
+    # Next case sequence suggestion per year for CSV promotion template
+    max_seq_by_year: dict[str, int] = collections.defaultdict(int)
+    for c in cases:
+        m = re.match(r"CASE-(\d{4})-(\d+)", c.get("case_id", ""))
+        if m:
+            max_seq_by_year[m.group(1)] = max(max_seq_by_year[m.group(1)], int(m.group(2)))
+    next_src_num = len(sources) + 1
+
+    # Signals & Pending JSON payload (enables client-side search, split triage, duplicate check, CSV export & pagination!)
     signals_js = []
     for s in signals:
         sid = s.get("signal_id", "")
@@ -588,6 +717,8 @@ def main() -> None:
 
     pending_auto_passed = 0
     pending_needs_review = 0
+    pending_dup_cnt = 0
+    pending_new_cnt = 0
     for idx_p, p in enumerate(pending, 1):
         ext = p.get("extraction") or {}
         rs = ext.get("review_status") or "needs_review"
@@ -602,6 +733,37 @@ def main() -> None:
         title = ext.get("case_title") or p.get("title", "")
         raw_title = p.get("title", "")
         summ = ext.get("summary_neutral") or ext.get("reason") or "已由自動化管線擷取，待人工複核確認是否納入正式庫。"
+        dup_id, dup_title, dup_terms = find_dup_case(title, raw_title, summ)
+        if dup_id:
+            pending_dup_cnt += 1
+        else:
+            pending_new_cnt += 1
+
+        # Infer suggested fields for 1-click CSV promotion
+        blob = f"{title} {raw_title} {summ}"
+        statutes_list = list(ext.get("legal_statutes") or [])
+        if not statutes_list:
+            for st_kw in ("國家安全法", "反滲透法", "陸海空軍刑法", "公職人員選舉罷免法", "洗錢防制法", "銀行法"):
+                if st_kw in blob or (st_kw == "國家安全法" and "國安法" in blob) or (st_kw == "公職人員選舉罷免法" and "選罷法" in blob):
+                    statutes_list.append(st_kw)
+        tactics_list = list(ext.get("tactic_tags") or [])
+        if not tactics_list:
+            tactic_rules = [
+                ("情報蒐集", ("洩密", "機密", "情蒐", "預警機", "軍事")),
+                ("發展組織", ("發展組織", "吸收", "組織", "臥龍會")),
+                ("社團滲透", ("統促黨", "共產黨", "婦聯", "宮廟", "協會", "里長")),
+                ("介選金流", ("介選", "選罷", "反滲透", "資助選", "招待", "賄選")),
+                ("地下匯兌", ("地下匯兌", "虛擬貨幣", "匯兌", "放款")),
+                ("媒體認知", ("主播", "記者", "假民調", "廣播", "網媒", "投降片")),
+                ("統戰交流", ("旅遊", "落地招待", "統戰", "宗教", "媽祖")),
+            ]
+            for tag_lbl, tag_kws in tactic_rules:
+                if any(k in blob for k in tag_kws):
+                    tactics_list.append(tag_lbl)
+
+        yr_m = re.search(r"(20\d{2})", f"{ret} {raw_title} {summ}")
+        sug_yr = yr_m.group(1) if yr_m else built_date[:4]
+        sug_era = "2008-2016_馬時期" if int(sug_yr) <= 2015 else ("2016-2024_蔡時期" if int(sug_yr) <= 2023 else "2024-2026_賴時期")
         signals_js.append(
             {
                 "kind": "pending",
@@ -613,12 +775,23 @@ def main() -> None:
                 "raw_title": raw_title if raw_title != title else "",
                 "badge": eb_txt,
                 "tone": eb_cls,
+                "evidence_tier": et,
                 "review_status": rs,
                 "summary": summ,
                 "counter": "",
                 "source_url": p.get("url", ""),
+                "url_hash": p.get("url_hash", ""),
                 "counter_url": "",
                 "promoted_case_id": "",
+                "dup_case_id": dup_id,
+                "dup_case_title": dup_title,
+                "dup_terms": dup_terms,
+                "sug_era": sug_era,
+                "sug_year": sug_yr,
+                "sug_docket": ext.get("docket_no") or "",
+                "sug_statutes": ";".join(statutes_list[:4]),
+                "sug_tactics": ";".join(tactics_list[:4]),
+                "sug_outcome": ext.get("instance") or ("判刑定讞（待補刑度）" if et == "A1_判刑定讞" else ("起訴／審理中" if et == "A2_起訴或審理中" else "待核對")),
             }
         )
 
@@ -1076,6 +1249,108 @@ def main() -> None:
   }}
   .toast.show{{opacity:1;transform:translateX(-50%) translateY(0);}}
 
+  /* ---- Feature #2: Interactive Entity-Case Network Graph ---- */
+  .net-layout{{display:grid;grid-template-columns:1fr;gap:14px;}}
+  @media(min-width:860px){{.net-layout{{grid-template-columns:1.65fr 1fr;align-items:start;}}}}
+  .net-toolbar{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;}}
+  .net-zoom{{display:inline-flex;align-items:center;gap:4px;}}
+  .net-zbtn{{
+    border:1px solid var(--line);background:var(--surface-2);color:var(--ink);
+    font-family:var(--font-mono);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;cursor:pointer;
+  }}
+  .net-zbtn:hover{{background:var(--tint);}}
+  .net-stage{{
+    position:relative;background:var(--surface-2);border:1px solid var(--line);
+    border-radius:9px;overflow:hidden;touch-action:none;user-select:none;
+  }}
+  #net-svg{{width:100%;height:420px;display:block;cursor:grab;}}
+  #net-svg.dragging{{cursor:grabbing;}}
+  @media(max-width:520px){{#net-svg{{height:340px;}}}}
+  .net-edge{{stroke:var(--line-strong);stroke-width:1.1;opacity:0.55;transition:opacity 0.15s, stroke 0.15s, stroke-width 0.15s;}}
+  .net-edge.hi{{stroke:var(--info);stroke-width:2.1;opacity:0.95;}}
+  .net-edge.dim{{opacity:0.08;}}
+  .net-node{{cursor:pointer;transition:opacity 0.15s;}}
+  .net-node.dim{{opacity:0.16;}}
+  .net-node circle{{transition:stroke-width 0.14s, filter 0.14s;}}
+  .net-node:hover circle, .net-node.hi circle{{filter:brightness(1.08);stroke:var(--ink);stroke-width:2px;}}
+  .net-lbl{{font-size:10.5px;font-weight:700;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:var(--surface-2);stroke-width:3px;stroke-linejoin:round;}}
+  .net-case-lbl{{font-size:9px;font-weight:600;fill:var(--muted);pointer-events:none;opacity:0;transition:opacity 0.15s;paint-order:stroke;stroke:var(--surface-2);stroke-width:2.5px;}}
+  .net-node.hi .net-case-lbl, .net-node:hover .net-case-lbl{{opacity:1;}}
+  .net-legend{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:8px;font-size:11.5px;color:var(--muted);}}
+  .net-legend span{{display:inline-flex;align-items:center;gap:5px;}}
+  .net-dot{{width:9px;height:9px;border-radius:999px;display:inline-block;}}
+  .net-inspector{{
+    margin-top:10px;padding:10px 12px;border-radius:8px;
+    background:var(--tint);border:1px solid var(--line);
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;
+  }}
+  .broker-panel{{background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:12px 13px;}}
+  .broker-list{{display:flex;flex-direction:column;gap:6px;margin-top:8px;}}
+  .broker-row{{
+    width:100%;border:1px solid transparent;background:var(--surface);border-radius:7px;
+    padding:7px 9px;text-align:left;cursor:pointer;transition:all 0.13s;
+  }}
+  .broker-row:hover, .broker-row.active{{border-color:var(--info);background:var(--info-bg);}}
+  .broker-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;}}
+  .broker-name{{font-weight:700;display:inline-flex;align-items:center;gap:6px;}}
+  .broker-meta{{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);}}
+  .broker-bar-track{{height:5px;background:var(--tint);border-radius:999px;overflow:hidden;margin-top:5px;}}
+  .broker-bar-fill{{height:100%;border-radius:999px;}}
+
+  /* ---- Feature #3: Pending Review Triage Workbench ---- */
+  .triage-bar{{
+    background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;
+    padding:12px 14px;margin-bottom:12px;box-shadow:var(--shadow);
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+  }}
+  .triage-stats{{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12.5px;font-variant-numeric:tabular-nums;}}
+  .t-stat strong{{font-family:var(--font-mono);}}
+  .triage-actions{{display:flex;flex-wrap:wrap;gap:6px;}}
+  .tri-btn{{
+    border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);
+    font-size:11.5px;font-weight:600;padding:5px 10px;border-radius:6px;cursor:pointer;transition:all 0.13s;
+  }}
+  .tri-btn:hover:not(:disabled){{background:var(--tint);}}
+  .tri-btn.primary{{background:var(--pos);color:#FFFFFF;border-color:var(--pos);}}
+  [data-theme="vinyl"] .tri-btn.primary{{color:#151514;}}
+  .tri-btn.primary:hover:not(:disabled){{filter:brightness(1.08);}}
+  .tri-btn:disabled{{opacity:0.4;cursor:default;}}
+
+  .sig-card.is-promote{{border-left:4px solid var(--pos);background:color-mix(in srgb, var(--surface) 94%, var(--pos));}}
+  .sig-card.is-dismiss{{opacity:0.55;border-left:3px dotted var(--muted);}}
+  .dup-alert{{
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;
+    background:var(--warn-bg);color:var(--warn);border-radius:7px;
+    padding:7px 10px;margin-bottom:9px;font-size:12px;font-weight:600;
+  }}
+  .dup-btn{{border:1px solid currentColor;background:transparent;color:inherit;font-size:11px;font-weight:700;padding:2px 8px;border-radius:5px;cursor:pointer;}}
+  .dup-btn:hover{{background:var(--surface);}}
+  .card-triage{{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;padding-top:9px;border-top:1px solid var(--line);}}
+  .ct-btn{{
+    border:1px solid var(--line);background:var(--surface-2);color:var(--ink);
+    font-size:11.5px;font-weight:600;padding:4px 9px;border-radius:6px;cursor:pointer;transition:all 0.12s;
+  }}
+  .ct-btn:hover{{background:var(--tint);border-color:var(--line-strong);}}
+  .ct-btn.on-promote{{background:var(--pos-bg);color:var(--pos);border-color:var(--pos);}}
+  .ct-btn.on-dismiss{{background:var(--tint);color:var(--muted);border-color:var(--muted);}}
+  .csv-drawer{{
+    margin-top:10px;padding:11px 12px;border-radius:8px;
+    background:var(--surface-2);border:1px solid var(--line-strong);font-size:12px;
+  }}
+  .csv-grid{{display:grid;grid-template-columns:1fr;gap:8px;margin-bottom:9px;}}
+  @media(min-width:640px){{.csv-grid{{grid-template-columns:repeat(3,1fr);}}}}
+  .csv-field label{{display:block;font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-bottom:3px;font-weight:700;}}
+  .csv-field input, .csv-field select{{
+    width:100%;border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);
+    border-radius:5px;padding:5px 7px;font-size:12px;
+  }}
+  .csv-pre{{
+    font-family:var(--font-mono);font-size:11px;background:var(--tint);color:var(--ink);
+    padding:8px 10px;border-radius:6px;overflow-x:auto;white-space:pre;margin-bottom:8px;
+    border:1px solid var(--line);
+  }}
+  .csv-btns{{display:flex;flex-wrap:wrap;gap:6px;}}
+
   .audit{{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
 </style>
 </head>
@@ -1336,8 +1611,59 @@ def main() -> None:
   <!-- TAB 3: STRUCTURE & CROSS-FILTER MATRIX -->
   <section id="panel-structure" class="panel" role="tabpanel">
     <div class="insight-strip">
-      <span class="ep-tag ep-infer">◐ 互動下鑽</span>熱圖已補齊全庫 <strong>{len(all_tactics_sorted)} 種手法</strong>（含過去遺漏之「媒體認知」與「黑幫外圍」）。<strong>點擊任一非零色塊</strong>，即可直接帶著「時期＋手法」雙重條件進入案件庫。
+      <span class="ep-tag ep-infer">◐ 網絡×結構</span>上層<strong>關係網絡圖譜</strong>視覺化跨案關鍵中介者（Broker），下層<strong>8 手法熱圖與共現</strong>呈現統計結構；圖譜節點與熱圖色塊皆可直接點擊下鑽案件。
     </div>
+
+    <!-- Interactive Entity-Case Network Graph (Feature #2) -->
+    <div class="card">
+      <div class="card-head">
+        <div class="c-title">實體 × 案件互動關係網絡圖譜（核心中介者與滲透聚落）</div>
+        <div class="c-sub">拖曳節點 · 懸停聚光 1-hop 鄰居 · 點擊案件開抽屜</div>
+      </div>
+
+      <div class="net-toolbar">
+        <div class="pill-scroll" role="group" aria-label="網絡子群篩選">
+          <button type="button" class="pill net-cluster-pill active" data-net-cluster="all">全部網絡</button>
+          <button type="button" class="pill net-cluster-pill" data-net-cluster="military">軍情與國軍</button>
+          <button type="button" class="pill net-cluster-pill" data-net-cluster="party_org">政黨與社團</button>
+          <button type="button" class="pill net-cluster-pill" data-net-cluster="civic_temple">宮廟與里長</button>
+          <button type="button" class="pill net-cluster-pill" data-net-cluster="fin_media">金流與媒體</button>
+        </div>
+        <div class="net-zoom">
+          <button type="button" class="net-zbtn" id="net-zin" title="放大">＋</button>
+          <button type="button" class="net-zbtn" id="net-zout" title="縮小">－</button>
+          <button type="button" class="net-zbtn" id="net-reset" title="重設視角與選取">重設</button>
+        </div>
+      </div>
+
+      <div class="net-layout">
+        <div>
+          <div class="net-stage">
+            <svg id="net-svg" viewBox="0 0 680 420" role="img" aria-label="實體與案件關係網絡圖譜"></svg>
+          </div>
+          <div class="net-legend">
+            <span><i class="net-dot" style="background:var(--risk);"></i>對岸系統</span>
+            <span><i class="net-dot" style="background:var(--warn);"></i>政黨／中介／金流</span>
+            <span><i class="net-dot" style="background:var(--info);"></i>宮廟／里長／媒體</span>
+            <span><i class="net-dot" style="background:var(--pos);"></i>國軍體系</span>
+            <span><i class="net-dot" style="background:var(--muted);width:7px;height:7px;"></i>司法案件（小圓點）</span>
+          </div>
+          <div id="net-inspector" class="net-inspector">
+            <span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並篩選案件，點擊「小圓案件」直接開啟詳情抽屜。</span>
+          </div>
+        </div>
+
+        <div class="broker-panel">
+          <div class="card-head" style="margin-bottom:4px;">
+            <div class="c-title" style="font-size:12.5px;">核心中介節點排行（Broker Centrality）</div>
+            <div class="c-sub">依跨案連接數</div>
+          </div>
+          <div class="mono-sm" style="margin-bottom:6px;">移入聯動高亮圖譜，點擊直接下鑽案件庫</div>
+          <div id="broker-list" class="broker-list"></div>
+        </div>
+      </div>
+    </div>
+
     <div class="grid-2-asym">
       <div class="card">
         <div class="card-head">
@@ -1447,7 +1773,23 @@ def main() -> None:
   <!-- TAB 5: SIGNALS & PENDING TRIAGE -->
   <section id="panel-signals" class="panel" role="tabpanel">
     <div class="insight-strip">
-      <span class="ep-tag ep-hyp">◇ 嚴格分流</span>本分頁區隔<strong>「已人工查證之爭議／補充訊號（{total_signals} 則）」</strong>與<strong>「AI 自動回填待人工複核新訊（{total_pending} 則）」</strong>；升格案件均附直達按鈕，避免重複統計。
+      <span class="ep-tag ep-hyp">◇ 審核工作台</span>本分頁區隔<strong>「已查證爭議訊號（{total_signals}）」</strong>與<strong>「待審新訊（{total_pending}）」</strong>；系統已自動比對正式庫標示疑似重複（{pending_dup_cnt} 則）與疑似新案（{pending_new_cnt} 則），並支援<strong>一鍵複製／批次匯出 <code>cases_all_v4.csv</code> 升格列</strong>。
+    </div>
+
+    <!-- Triage Workbench Toolbar (Feature #3) -->
+    <div class="triage-bar" id="triage-bar">
+      <div class="triage-stats">
+        <span class="t-stat" style="color:var(--pos);">★ 擬升格 <strong id="tri-cnt-promote">0</strong></span>
+        <span class="t-stat" style="color:var(--muted);">✕ 已略過 <strong id="tri-cnt-dismiss">0</strong></span>
+        <span class="t-stat">未處理 <strong id="tri-cnt-todo">{total_pending}</strong></span>
+        <span class="mono-sm">（標記儲存於本機瀏覽器）</span>
+      </div>
+      <div class="triage-actions">
+        <button type="button" class="tri-btn primary" id="tri-copy-batch" disabled>複製已標記案件 CSV</button>
+        <button type="button" class="tri-btn" id="tri-dl-cases" disabled>下載 cases_promote.csv</button>
+        <button type="button" class="tri-btn" id="tri-dl-sources" disabled>下載 sources_promote.csv</button>
+        <button type="button" class="tri-btn" id="tri-reset-marks">清除標記</button>
+      </div>
     </div>
 
     <div class="controls-bar">
@@ -1464,8 +1806,11 @@ def main() -> None:
           <button type="button" class="pill sig-pill active" data-sig-filter="all">全部 <span class="pill-n">{sig_tab_total}</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="verified">✓ 已查證訊號 <span class="pill-n">{total_signals}</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="pending">◇ 待審新訊 <span class="pill-n">{total_pending}</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="new_only">✨ 疑似新案 <span class="pill-n">{pending_new_cnt}</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="dup_only">⚠ 疑似重複 <span class="pill-n">{pending_dup_cnt}</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="todo">待處理 <span class="pill-n" id="pill-todo-n">{total_pending}</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="promoted_mark">★ 已標記擬升格 <span class="pill-n" id="pill-prom-n">0</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="auto_passed">引文通過 <span class="pill-n">{pending_auto_passed}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="needs_review">待人工核對 <span class="pill-n">{pending_needs_review}</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="lai">賴時期 <span class="pill-n">{lai_sig}</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="tsai">蔡時期 <span class="pill-n">{tsai_sig}</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="ma">馬時期 <span class="pill-n">{ma_sig}</span></button>
@@ -1486,7 +1831,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    人本互動設計檢核 v6：總覽→下鑽→詳情全鏈路聯動 ✓ ｜ 8 手法完整熱圖 ✓ ｜ 實證／推論／待驗即時切換 ✓ ｜ 查證訊號與待審新訊分流分頁 ✓ ｜ 桌機 1040px＋手機 375px 適配 ✓<br>
+    人本互動設計檢核 v6.2：總覽→下鑽→詳情全鏈路聯動 ✓ ｜ 實體×案件互動關係網絡圖譜 ✓ ｜ 8 手法完整熱圖 ✓ ｜ 待審新訊重複偵測與 CSV 升格工作台 ✓ ｜ 桌機 1040px＋手機 375px 適配 ✓<br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending})
   </footer>
 </main>
@@ -1525,6 +1870,10 @@ def main() -> None:
 <script>
 const CASES = {safe_json_for_script(cases_js)};
 const SIGNALS = {safe_json_for_script(signals_js)};
+const GRAPH_DATA = {safe_json_for_script(graph_js)};
+const MAX_SEQ_BY_YEAR = {safe_json_for_script(dict(max_seq_by_year))};
+const NEXT_SRC_NUM = {next_src_num};
+const BUILT_DATE = {safe_json_for_script(built_date)};
 
 const esc = s => String(s || '').replace(/[&<>"']/g, m => ({{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}}[m]));
 
@@ -1802,21 +2151,447 @@ document.querySelectorAll('[data-drill-era],[data-drill-tier],[data-drill-tactic
   }}));
 }});
 
-// ---- Signals & Pending Triage (Search + Split + Pagination) ----
-const sigState = {{ filter: 'all', q: '', page: 1 }};
+// ---- Feature #2: Interactive Entity-Case Network Graph Engine ----
+const NET_W = 680, NET_H = 420;
+const netState = {{
+  cluster: 'all',
+  zoom: 1,
+  lockedId: null,
+  nodes: [],
+  edges: [],
+  adj: new Map(),
+  dragging: null,
+}};
+
+function roleColor(role) {{
+  if (role === 'ccp') return 'var(--risk)';
+  if (role === 'broker') return 'var(--warn)';
+  if (role === 'civic') return 'var(--info)';
+  return 'var(--pos)';
+}}
+function roleLabel(role) {{
+  if (role === 'ccp') return '對岸系統';
+  if (role === 'broker') return '政黨／中介／金流';
+  if (role === 'civic') return '宮廟／里長／媒體';
+  return '國軍體系';
+}}
+function tierColor(tier) {{
+  if (tier === 'A1_判刑定讞') return 'var(--risk)';
+  if (tier === 'A2_起訴或審理中') return 'var(--warn)';
+  if (tier === 'A3_不起訴或無罪確定') return 'var(--pos)';
+  return 'var(--info)';
+}}
+
+function computeNetworkLayout(cluster) {{
+  const entities = cluster === 'all'
+    ? GRAPH_DATA.entities
+    : GRAPH_DATA.entities.filter(e => e.clusters.includes(cluster));
+  const entSet = new Set(entities.map(e => e.id));
+  const edges = GRAPH_DATA.edges.filter(ed => entSet.has(ed.source));
+  const caseSet = new Set(edges.map(ed => ed.target));
+  const cases = GRAPH_DATA.cases.filter(c => caseSet.has(c.id));
+
+  // Deterministic pseudo-random generator for reproducible non-jittery layout
+  let seed = 4219;
+  const rand = () => {{ seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }};
+
+  // Semantic horizontal anchor bands: CCP left -> Brokers/Civic middle -> Military right
+  const roleX = {{ ccp: 115, broker: 280, civic: 375, mil: 545 }};
+  const nodes = [];
+  const nodeMap = new Map();
+
+  entities.forEach((e, idx) => {{
+    const ax = roleX[e.role] || 340;
+    const ay = 54 + ((idx + 0.5) / Math.max(1, entities.length)) * (NET_H - 108);
+    const r = Math.min(20, Math.max(9, 7 + Math.sqrt(e.degree) * 3.1));
+    const n = {{
+      id: e.id, kind: 'entity', label: e.label, role: e.role, degree: e.degree,
+      eras: e.eras, drill_q: e.drill_q, case_ids: e.case_ids,
+      r, x: ax + (rand() - 0.5) * 45, y: ay + (rand() - 0.5) * 30, vx: 0, vy: 0, ax,
+    }};
+    nodes.push(n);
+    nodeMap.set(n.id, n);
+  }});
+
+  cases.forEach(c => {{
+    const inc = edges.filter(ed => ed.target === c.id).map(ed => nodeMap.get(ed.source)).filter(Boolean);
+    const mx = inc.length ? inc.reduce((s, x) => s + x.x, 0) / inc.length : NET_W / 2;
+    const my = inc.length ? inc.reduce((s, x) => s + x.y, 0) / inc.length : NET_H / 2;
+    const ang = rand() * Math.PI * 2;
+    const dist = 36 + rand() * 34;
+    const n = {{
+      id: c.id, kind: 'case', label: c.label, title: c.title, era: c.era, year: c.year,
+      tier: c.tier, badge: c.badge, tone: c.tone,
+      r: 5.5, x: Math.max(24, Math.min(NET_W - 24, mx + Math.cos(ang) * dist)),
+      y: Math.max(24, Math.min(NET_H - 24, my + Math.sin(ang) * dist)), vx: 0, vy: 0, ax: null,
+    }};
+    nodes.push(n);
+    nodeMap.set(n.id, n);
+  }});
+
+  // Fast deterministic force relaxation (140 steps)
+  for (let step = 0; step < 140; step++) {{
+    const alpha = 0.35 * (1 - step / 150);
+    // Repulsion & collision avoidance
+    for (let i = 0; i < nodes.length; i++) {{
+      const a = nodes[i];
+      for (let j = i + 1; j < nodes.length; j++) {{
+        const b = nodes[j];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d2 = dx * dx + dy * dy + 0.01;
+        let d = Math.sqrt(d2);
+        const bothEnt = a.kind === 'entity' && b.kind === 'entity';
+        const rep = bothEnt ? 3600 : (a.kind !== b.kind ? 950 : 420);
+        const f = (rep / d2) * alpha;
+        const ux = dx / d, uy = dy / d;
+        a.vx -= ux * f; a.vy -= uy * f;
+        b.vx += ux * f; b.vy += uy * f;
+        const minD = a.r + b.r + (bothEnt ? 34 : 11);
+        if (d < minD) {{
+          const push = (minD - d) * 0.42;
+          a.vx -= ux * push; a.vy -= uy * push;
+          b.vx += ux * push; b.vy += uy * push;
+        }}
+      }}
+    }}
+    // Spring attraction along edges
+    edges.forEach(ed => {{
+      const a = nodeMap.get(ed.source), b = nodeMap.get(ed.target);
+      if (!a || !b) return;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const targetLen = 58 + a.r * 1.4;
+      const f = (d - targetLen) * 0.055 * alpha;
+      const ux = dx / d, uy = dy / d;
+      a.vx += ux * f * 0.35; a.vy += uy * f * 0.35;
+      b.vx -= ux * f; b.vy -= uy * f;
+    }});
+    // Gentle semantic band & center gravity
+    nodes.forEach(n => {{
+      if (n.ax !== null) n.vx += (n.ax - n.x) * 0.035 * alpha;
+      n.vy += (NET_H / 2 - n.y) * 0.018 * alpha;
+      n.x = Math.max(n.r + 18, Math.min(NET_W - n.r - 18, n.x + n.vx));
+      n.y = Math.max(n.r + 18, Math.min(NET_H - n.r - 18, n.y + n.vy));
+      n.vx *= 0.62; n.vy *= 0.62;
+    }});
+  }}
+
+  const adj = new Map();
+  nodes.forEach(n => adj.set(n.id, new Set([n.id])));
+  edges.forEach(ed => {{
+    if (adj.has(ed.source) && adj.has(ed.target)) {{
+      adj.get(ed.source).add(ed.target);
+      adj.get(ed.target).add(ed.source);
+    }}
+  }});
+
+  netState.nodes = nodes;
+  netState.edges = edges;
+  netState.adj = adj;
+  netState.lockedId = null;
+  renderNetworkSVG();
+  renderBrokerList(entities);
+  updateNetInspector(null);
+}}
+
+function renderNetworkSVG() {{
+  const svg = document.getElementById('net-svg');
+  if (!svg) return;
+  const cx = NET_W / 2, cy = NET_H / 2;
+  const vw = NET_W / netState.zoom, vh = NET_H / netState.zoom;
+  svg.setAttribute('viewBox', `${{(cx - vw / 2).toFixed(1)}} ${{(cy - vh / 2).toFixed(1)}} ${{vw.toFixed(1)}} ${{vh.toFixed(1)}}`);
+
+  const nodeMap = new Map(netState.nodes.map(n => [n.id, n]));
+  const edgesHtml = netState.edges.map((ed, i) => {{
+    const a = nodeMap.get(ed.source), b = nodeMap.get(ed.target);
+    if (!a || !b) return '';
+    return `<line class="net-edge" data-edge="${{i}}" data-src="${{esc(ed.source)}}" data-tgt="${{esc(ed.target)}}" x1="${{a.x.toFixed(1)}}" y1="${{a.y.toFixed(1)}}" x2="${{b.x.toFixed(1)}}" y2="${{b.y.toFixed(1)}}"/>`;
+  }}).join('');
+
+  // Render case nodes first, entity hubs on top for clarity
+  const ordered = [...netState.nodes.filter(n => n.kind === 'case'), ...netState.nodes.filter(n => n.kind === 'entity')];
+  const nodesHtml = ordered.map(n => {{
+    if (n.kind === 'entity') {{
+      return `<g class="net-node" data-nid="${{esc(n.id)}}" transform="translate(${{n.x.toFixed(1)}},${{n.y.toFixed(1)}})">` +
+        `<circle r="${{n.r.toFixed(1)}}" fill="${{roleColor(n.role)}}" fill-opacity="0.90" stroke="var(--surface)" stroke-width="1.5"/>` +
+        `<text class="net-lbl" y="${{(n.r + 12).toFixed(1)}}" text-anchor="middle">${{esc(n.label)}}</text></g>`;
+    }}
+    return `<g class="net-node" data-nid="${{esc(n.id)}}" transform="translate(${{n.x.toFixed(1)}},${{n.y.toFixed(1)}})">` +
+      `<circle r="${{n.r}}" fill="${{tierColor(n.tier)}}" fill-opacity="0.82" stroke="var(--surface)" stroke-width="1.1"/>` +
+      `<text class="net-case-lbl" y="-8" text-anchor="middle">${{esc(n.year)}} ${{esc(n.label)}}</text></g>`;
+  }}).join('');
+
+  svg.innerHTML = `<g id="net-edges-g">${{edgesHtml}}</g><g id="net-nodes-g">${{nodesHtml}}</g>`;
+
+  // Attach hover, click & drag handlers
+  svg.querySelectorAll('.net-node').forEach(g => {{
+    const nid = g.dataset.nid;
+    const node = nodeMap.get(nid);
+    if (!node) return;
+    g.addEventListener('mouseenter', () => {{
+      if (!netState.lockedId) applyNetSpotlight(nid);
+    }});
+    g.addEventListener('mouseleave', () => {{
+      if (!netState.lockedId) applyNetSpotlight(null);
+    }});
+    g.addEventListener('pointerdown', e => {{
+      e.stopPropagation();
+      const pt = svgPoint(svg, e);
+      netState.dragging = {{ node, g, startX: pt.x, startY: pt.y, moved: false }};
+      svg.classList.add('dragging');
+      try {{ g.setPointerCapture(e.pointerId); }} catch (_) {{}}
+    }});
+    g.addEventListener('pointermove', e => {{
+      if (!netState.dragging || netState.dragging.node.id !== nid) return;
+      const pt = svgPoint(svg, e);
+      if (Math.hypot(pt.x - netState.dragging.startX, pt.y - netState.dragging.startY) > 3) {{
+        netState.dragging.moved = true;
+      }}
+      node.x = Math.max(18, Math.min(NET_W - 18, pt.x));
+      node.y = Math.max(18, Math.min(NET_H - 18, pt.y));
+      g.setAttribute('transform', `translate(${{node.x.toFixed(1)}},${{node.y.toFixed(1)}})`);
+      svg.querySelectorAll(`.net-edge[data-src="${{nid}}"]`).forEach(l => {{ l.setAttribute('x1', node.x.toFixed(1)); l.setAttribute('y1', node.y.toFixed(1)); }});
+      svg.querySelectorAll(`.net-edge[data-tgt="${{nid}}"]`).forEach(l => {{ l.setAttribute('x2', node.x.toFixed(1)); l.setAttribute('y2', node.y.toFixed(1)); }});
+    }});
+    g.addEventListener('pointerup', e => {{
+      const wasMoved = netState.dragging && netState.dragging.moved;
+      netState.dragging = null;
+      svg.classList.remove('dragging');
+      if (wasMoved) return;
+      if (node.kind === 'case') {{
+        openDrawer(node.id);
+      }} else {{
+        netState.lockedId = (netState.lockedId === nid) ? null : nid;
+        applyNetSpotlight(netState.lockedId);
+        updateNetInspector(netState.lockedId ? node : null);
+      }}
+    }});
+  }});
+}}
+
+function svgPoint(svg, evt) {{
+  const rect = svg.getBoundingClientRect();
+  const vb = svg.viewBox.baseVal;
+  return {{
+    x: vb.x + ((evt.clientX - rect.left) / rect.width) * vb.width,
+    y: vb.y + ((evt.clientY - rect.top) / rect.height) * vb.height,
+  }};
+}}
+
+function applyNetSpotlight(focusId) {{
+  const svg = document.getElementById('net-svg');
+  if (!svg) return;
+  const nbrs = focusId ? (netState.adj.get(focusId) || new Set()) : null;
+  svg.querySelectorAll('.net-node').forEach(g => {{
+    const id = g.dataset.nid;
+    g.classList.toggle('hi', Boolean(nbrs && nbrs.has(id)));
+    g.classList.toggle('dim', Boolean(nbrs && !nbrs.has(id)));
+  }});
+  svg.querySelectorAll('.net-edge').forEach(l => {{
+    const hit = focusId && (l.dataset.src === focusId || l.dataset.tgt === focusId);
+    l.classList.toggle('hi', Boolean(hit));
+    l.classList.toggle('dim', Boolean(focusId && !hit));
+  }});
+  document.querySelectorAll('.broker-row').forEach(r => r.classList.toggle('active', r.dataset.bid === focusId));
+}}
+
+function updateNetInspector(node) {{
+  const box = document.getElementById('net-inspector');
+  if (!box) return;
+  if (!node) {{
+    box.innerHTML = '<span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並篩選案件，點擊「小圓案件」直接開啟詳情抽屜。</span>';
+    return;
+  }}
+  box.innerHTML = `<div><strong>${{esc(node.label)}}</strong> <span class="pill-badge tone-info mini-badge">${{esc(roleLabel(node.role))}}</span> ` +
+    `<span class="mono-sm">連結 ${{node.degree}} 案 · 橫跨 ${{esc(node.eras.join('／'))}}</span></div>` +
+    `<div style="display:flex;gap:6px;"><button type="button" class="tri-btn primary" id="net-insp-drill">篩選相關案件 ›</button>` +
+    `<button type="button" class="tri-btn" id="net-insp-clear">解除鎖定</button></div>`;
+  document.getElementById('net-insp-drill').addEventListener('click', () => drillToCases({{q: node.drill_q}}));
+  document.getElementById('net-insp-clear').addEventListener('click', () => {{
+    netState.lockedId = null; applyNetSpotlight(null); updateNetInspector(null);
+  }});
+}}
+
+function renderBrokerList(entities) {{
+  const box = document.getElementById('broker-list');
+  if (!box) return;
+  const top = entities.slice(0, 10);
+  const maxD = Math.max(1, ...top.map(e => e.degree));
+  box.innerHTML = top.map(e => {{
+    const pct = Math.max(10, Math.round((e.degree / maxD) * 100));
+    return `<button type="button" class="broker-row" data-bid="${{esc(e.id)}}" data-dq="${{esc(e.drill_q)}}">` +
+      `<div class="broker-top"><span class="broker-name"><i class="net-dot" style="background:${{roleColor(e.role)}};"></i>${{esc(e.label)}}</span>` +
+      `<span class="broker-meta">${{e.degree}} 案 · ${{esc(e.eras.map(x => x.slice(0,1)).join('/'))}}</span></div>` +
+      `<div class="broker-bar-track"><div class="broker-bar-fill" style="width:${{pct}}%;background:${{roleColor(e.role)}};"></div></div>` +
+      `</button>`;
+  }}).join('');
+  box.querySelectorAll('.broker-row').forEach(btn => {{
+    btn.addEventListener('mouseenter', () => {{ if (!netState.lockedId) applyNetSpotlight(btn.dataset.bid); }});
+    btn.addEventListener('mouseleave', () => {{ if (!netState.lockedId) applyNetSpotlight(null); }});
+    btn.addEventListener('click', () => drillToCases({{q: btn.dataset.dq}}));
+  }});
+}}
+
+document.querySelectorAll('.net-cluster-pill').forEach(btn => btn.addEventListener('click', () => {{
+  netState.cluster = btn.dataset.netCluster;
+  netState.zoom = 1;
+  document.querySelectorAll('.net-cluster-pill').forEach(b => b.classList.toggle('active', b === btn));
+  computeNetworkLayout(netState.cluster);
+}}));
+document.getElementById('net-zin').addEventListener('click', () => {{
+  netState.zoom = Math.min(2.2, +(netState.zoom + 0.25).toFixed(2));
+  renderNetworkSVG();
+  if (netState.lockedId) applyNetSpotlight(netState.lockedId);
+}});
+document.getElementById('net-zout').addEventListener('click', () => {{
+  netState.zoom = Math.max(0.75, +(netState.zoom - 0.25).toFixed(2));
+  renderNetworkSVG();
+  if (netState.lockedId) applyNetSpotlight(netState.lockedId);
+}});
+document.getElementById('net-reset').addEventListener('click', () => {{
+  netState.zoom = 1;
+  computeNetworkLayout(netState.cluster);
+}});
+
+// ---- Feature #3: Signals & Pending Triage Workbench (localStorage + CSV Promote) ----
+const TRIAGE_KEY = 'tw_osint_triage_v1';
+let triageMap = {{}};
+try {{ triageMap = JSON.parse(localStorage.getItem(TRIAGE_KEY) || '{{}}') || {{}}; }} catch (e) {{ triageMap = {{}}; }}
+function saveTriage() {{
+  try {{ localStorage.setItem(TRIAGE_KEY, JSON.stringify(triageMap)); }} catch (e) {{}}
+}}
+function getTriage(id) {{
+  return triageMap[id] || {{ status: '', edits: {{}} }};
+}}
+
+function csvCell(v) {{
+  const s = String(v ?? '');
+  return /[",\\r\\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}}
+function csvRow(arr) {{
+  return arr.map(csvCell).join(',');
+}}
+
+function buildPromoteDraft(s, seqOffset = 0) {{
+  const t = getTriage(s.id);
+  const ed = t.edits || {{}};
+  const yr = (ed.year || s.sug_year || BUILT_DATE.slice(0, 4)).toString();
+  const baseSeq = (MAX_SEQ_BY_YEAR[yr] || 0) + 1 + seqOffset;
+  const cid = ed.case_id || `CASE-${{yr}}-${{String(baseSeq).padStart(3, '0')}}`;
+  const era = ed.era || s.sug_era || '2024-2026_賴時期';
+  const startYear = ed.start_year || yr;
+  const discDate = ed.date || s.date || BUILT_DATE;
+  const docket = ed.docket ?? s.sug_docket ?? '';
+  const statutes = ed.statutes ?? s.sug_statutes ?? '';
+  const tactics = ed.tactics ?? s.sug_tactics ?? '';
+  const tier = ed.tier || s.evidence_tier || 'A2_起訴或審理中';
+  const outcome = ed.outcome ?? s.sug_outcome ?? '';
+  const title = ed.title || s.title;
+  const summary = ed.summary || s.summary;
+  const srcId = `SRC-${{String(NEXT_SRC_NUM + seqOffset).padStart(5, '0')}}`;
+  const caseArr = [cid, title, era, startYear, discDate, docket, statutes, tactics, tier, outcome, summary, 'verified'];
+  const srcArr = [srcId, cid, 'NEWS_PRIMARY', s.category, s.raw_title || title, discDate, s.source_url, s.url_hash || '', tier, BUILT_DATE];
+  return {{ cid, srcId, title, era, startYear, discDate, docket, statutes, tactics, tier, outcome, summary, caseCsv: csvRow(caseArr), srcCsv: csvRow(srcArr) }};
+}}
+
+function updateTriageCounters() {{
+  const pendings = SIGNALS.filter(s => s.kind === 'pending');
+  let prom = 0, dism = 0;
+  pendings.forEach(s => {{
+    const st = getTriage(s.id).status;
+    if (st === 'promote') prom++;
+    else if (st === 'dismiss') dism++;
+  }});
+  const todo = pendings.length - prom - dism;
+  document.getElementById('tri-cnt-promote').textContent = prom;
+  document.getElementById('tri-cnt-dismiss').textContent = dism;
+  document.getElementById('tri-cnt-todo').textContent = todo;
+  document.getElementById('pill-todo-n').textContent = todo;
+  document.getElementById('pill-prom-n').textContent = prom;
+  document.getElementById('tri-copy-batch').disabled = prom === 0;
+  document.getElementById('tri-dl-cases').disabled = prom === 0;
+  document.getElementById('tri-dl-sources').disabled = prom === 0;
+}}
+
+function downloadCsvFile(filename, header, rows) {{
+  const content = '\\uFEFF' + [header, ...rows].join('\\n') + '\\n';
+  const blob = new Blob([content], {{ type: 'text/csv;charset=utf-8;' }});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => {{ URL.revokeObjectURL(a.href); a.remove(); }}, 200);
+}}
+
+const CASE_CSV_HEADER = 'case_id,case_title,era_period,incident_start_year,disclosure_date,docket_no,legal_statutes,tactic_tags,evidence_tier,judicial_outcome,summary_neutral,review_status';
+const SRC_CSV_HEADER = 'source_id,case_id,source_type,publisher,title,published_date,url,url_hash,evidence_tier,retrieved_at';
+
+function getPromotedDrafts() {{
+  const promoted = SIGNALS.filter(s => s.kind === 'pending' && getTriage(s.id).status === 'promote');
+  const yearCounter = {{}};
+  return promoted.map((s, idx) => {{
+    const ed = getTriage(s.id).edits || {{}};
+    const yr = (ed.year || s.sug_year || BUILT_DATE.slice(0, 4)).toString();
+    const off = yearCounter[yr] || 0;
+    yearCounter[yr] = off + 1;
+    const d = buildPromoteDraft(s, off);
+    // keep sequential source id across batch
+    const srcParts = d.srcCsv.split(',');
+    srcParts[0] = `SRC-${{String(NEXT_SRC_NUM + idx).padStart(5, '0')}}`;
+    d.srcCsv = srcParts.join(',');
+    return d;
+  }});
+}}
+
+document.getElementById('tri-copy-batch').addEventListener('click', async () => {{
+  const drafts = getPromotedDrafts();
+  if (!drafts.length) return;
+  try {{
+    await navigator.clipboard.writeText(drafts.map(d => d.caseCsv).join('\\n'));
+    showToast(`已複製 ${{drafts.length}} 筆案件 CSV 列（可直接貼入 cases_all_v4.csv）`);
+  }} catch (e) {{
+    showToast('剪貼簿受限，請改用「下載 cases_promote.csv」');
+  }}
+}});
+document.getElementById('tri-dl-cases').addEventListener('click', () => {{
+  const drafts = getPromotedDrafts();
+  if (!drafts.length) return;
+  downloadCsvFile(`cases_promote_${{BUILT_DATE}}.csv`, CASE_CSV_HEADER, drafts.map(d => d.caseCsv));
+  showToast(`已下載 ${{drafts.length}} 筆 cases_promote CSV`);
+}});
+document.getElementById('tri-dl-sources').addEventListener('click', () => {{
+  const drafts = getPromotedDrafts();
+  if (!drafts.length) return;
+  downloadCsvFile(`sources_promote_${{BUILT_DATE}}.csv`, SRC_CSV_HEADER, drafts.map(d => d.srcCsv));
+  showToast(`已下載 ${{drafts.length}} 筆 sources_promote CSV`);
+}});
+document.getElementById('tri-reset-marks').addEventListener('click', () => {{
+  triageMap = {{}};
+  saveTriage();
+  updateTriageCounters();
+  renderSignals();
+  showToast('已清除本機所有審核標記');
+}});
+
+const sigState = {{ filter: 'all', q: '', page: 1, openCsvId: null }};
 const SIG_PAGE_SIZE = 10;
 
 function getFilteredSignals() {{
   const q = sigState.q.trim().toLowerCase();
   return SIGNALS.filter(s => {{
     const f = sigState.filter;
+    const st = s.kind === 'pending' ? getTriage(s.id).status : '';
     if (f === 'verified' && s.kind !== 'verified') return false;
     if (f === 'pending' && s.kind !== 'pending') return false;
+    if (f === 'new_only' && !(s.kind === 'pending' && !s.dup_case_id)) return false;
+    if (f === 'dup_only' && !(s.kind === 'pending' && s.dup_case_id)) return false;
+    if (f === 'todo' && !(s.kind === 'pending' && !st)) return false;
+    if (f === 'promoted_mark' && !(s.kind === 'pending' && st === 'promote')) return false;
     if (f === 'auto_passed' && !(s.kind === 'pending' && s.review_status === 'auto_passed')) return false;
-    if (f === 'needs_review' && !(s.kind === 'pending' && s.review_status !== 'auto_passed')) return false;
     if (['ma', 'tsai', 'lai'].includes(f) && s.era !== f) return false;
     if (q) {{
-      const hay = (s.id + ' ' + s.category + ' ' + s.title + ' ' + (s.raw_title || '') + ' ' + s.summary + ' ' + s.counter).toLowerCase();
+      const hay = (s.id + ' ' + s.category + ' ' + s.title + ' ' + (s.raw_title || '') + ' ' + s.summary + ' ' + s.counter + ' ' + (s.dup_case_id || '')).toLowerCase();
       if (!hay.includes(q)) return false;
     }}
     return true;
@@ -1824,6 +2599,7 @@ function getFilteredSignals() {{
 }}
 
 function renderSignals() {{
+  updateTriageCounters();
   const list = getFilteredSignals();
   const total = list.length;
   const totalPages = Math.max(1, Math.ceil(total / SIG_PAGE_SIZE));
@@ -1852,23 +2628,114 @@ function renderSignals() {{
           <div class="sig-foot"><div class="sig-links">${{links.join('')}}</div>${{xref}}</div>
         </article>`;
       }}
+      const tri = getTriage(s.id);
+      const clsExtra = tri.status === 'promote' ? ' is-promote' : (tri.status === 'dismiss' ? ' is-dismiss' : '');
       const revBadge = s.review_status === 'auto_passed'
-        ? '<span class="pill-badge tone-pos mini-badge">✓ 引文核對通過</span>'
-        : '<span class="pill-badge tone-info mini-badge">◇ 待人工核對</span>';
+        ? '<span class="pill-badge tone-pos mini-badge">✓ 引文通過</span>'
+        : '<span class="pill-badge tone-info mini-badge">◇ 待核對</span>';
+      const dupHtml = s.dup_case_id
+        ? `<div class="dup-alert"><span>⚠ 疑似與正式庫 <code>${{esc(s.dup_case_id)}}</code> 重複（${{esc(s.dup_case_title.slice(0,22))}}… · 命中：${{esc((s.dup_terms||[]).join('／'))}}）</span>` +
+          `<button type="button" class="dup-btn" data-open-case="${{esc(s.dup_case_id)}}">開啟比對 ›</button></div>`
+        : '';
       const rawLine = s.raw_title ? `<div class="mono-sm" style="margin-bottom:6px;">原標：${{esc(s.raw_title)}}</div>` : '';
       const linkHtml = s.source_url ? `<a href="${{esc(s.source_url)}}" target="_blank" rel="noopener">檢視原文 ↗</a>` : '';
-      return `<article class="sig-card is-pending">
+      const isOpen = sigState.openCsvId === s.id;
+      let csvHtml = '';
+      if (isOpen) {{
+        const d = buildPromoteDraft(s, 0);
+        csvHtml = `<div class="csv-drawer" data-csv-for="${{esc(s.id)}}">
+          <div class="csv-grid">
+            <div class="csv-field"><label>case_id</label><input data-f="case_id" value="${{esc(d.cid)}}"></div>
+            <div class="csv-field"><label>era_period</label>
+              <select data-f="era">
+                <option value="2024-2026_賴時期" ${{d.era==='2024-2026_賴時期'?'selected':''}}>2024-2026_賴時期</option>
+                <option value="2016-2024_蔡時期" ${{d.era==='2016-2024_蔡時期'?'selected':''}}>2016-2024_蔡時期</option>
+                <option value="2008-2016_馬時期" ${{d.era==='2008-2016_馬時期'?'selected':''}}>2008-2016_馬時期</option>
+                <option value="跨時期" ${{d.era==='跨時期'?'selected':''}}>跨時期</option>
+              </select>
+            </div>
+            <div class="csv-field"><label>evidence_tier</label>
+              <select data-f="tier">
+                <option value="A1_判刑定讞" ${{d.tier==='A1_判刑定讞'?'selected':''}}>A1_判刑定讞</option>
+                <option value="A2_起訴或審理中" ${{d.tier==='A2_起訴或審理中'?'selected':''}}>A2_起訴或審理中</option>
+                <option value="A3_不起訴或無罪確定" ${{d.tier==='A3_不起訴或無罪確定'?'selected':''}}>A3_不起訴或無罪確定</option>
+                <option value="B_官方調查報告" ${{d.tier==='B_官方調查報告'?'selected':''}}>B_官方調查報告</option>
+              </select>
+            </div>
+            <div class="csv-field"><label>legal_statutes（分號隔開）</label><input data-f="statutes" value="${{esc(d.statutes)}}"></div>
+            <div class="csv-field"><label>tactic_tags（分號隔開）</label><input data-f="tactics" value="${{esc(d.tactics)}}"></div>
+            <div class="csv-field"><label>judicial_outcome</label><input data-f="outcome" value="${{esc(d.outcome)}}"></div>
+          </div>
+          <div class="mini-lbl">cases_all_v4.csv 升格列預覽</div>
+          <div class="csv-pre" data-preview="case">${{esc(d.caseCsv)}}</div>
+          <div class="mini-lbl">sources_all_v4.csv 來源列預覽</div>
+          <div class="csv-pre" data-preview="src">${{esc(d.srcCsv)}}</div>
+          <div class="csv-btns">
+            <button type="button" class="tri-btn primary" data-copy-one="case" data-sid="${{esc(s.id)}}">複製案件 CSV 列</button>
+            <button type="button" class="tri-btn" data-copy-one="src" data-sid="${{esc(s.id)}}">複製來源 CSV 列</button>
+          </div>
+        </div>`;
+      }}
+      return `<article class="sig-card is-pending${{clsExtra}}">
         <div class="sig-top">
           <span class="mono-sm">AI 回填待審 · ${{esc(s.category)}} · ${{esc(s.date)}}</span>
           <div class="sig-badges"><span class="pill-badge ${{s.tone}} mini-badge">${{esc(s.badge)}}</span>${{revBadge}}</div>
         </div>
+        ${{dupHtml}}
         <h3>${{esc(s.title)}}</h3>
         ${{rawLine}}
         <p style="font-size:13px;color:var(--ink);margin-bottom:9px;line-height:1.58;">${{esc(s.summary)}}</p>
         <div class="sig-foot"><div class="sig-links">${{linkHtml}}</div><span class="mono-sm">${{esc(s.id)}}</span></div>
+        <div class="card-triage">
+          <button type="button" class="ct-btn ${{tri.status==='promote'?'on-promote':''}}" data-tri-act="promote" data-sid="${{esc(s.id)}}">${{tri.status==='promote'?'★ 已標記擬升格':'☆ 標記擬升格'}}</button>
+          <button type="button" class="ct-btn ${{tri.status==='dismiss'?'on-dismiss':''}}" data-tri-act="dismiss" data-sid="${{esc(s.id)}}">${{tri.status==='dismiss'?'✕ 已略過（點此復原）':'✕ 暫略過'}}</button>
+          <button type="button" class="ct-btn" data-toggle-csv="${{esc(s.id)}}">${{isOpen ? '收合 CSV 範本 ▲' : '預覽／複製 CSV 升格列 ▾'}}</button>
+        </div>
+        ${{csvHtml}}
       </article>`;
     }}).join('');
+
     box.querySelectorAll('[data-open-case]').forEach(btn => btn.addEventListener('click', () => openDrawer(btn.dataset.openCase)));
+    box.querySelectorAll('[data-tri-act]').forEach(btn => btn.addEventListener('click', () => {{
+      const sid = btn.dataset.sid, act = btn.dataset.triAct;
+      const cur = getTriage(sid);
+      const nextStatus = cur.status === act ? '' : act;
+      triageMap[sid] = {{ ...cur, status: nextStatus }};
+      saveTriage();
+      renderSignals();
+      showToast(nextStatus === 'promote' ? '已標記為「擬升格」' : (nextStatus === 'dismiss' ? '已標記為「略過」' : '已恢復未處理'));
+    }}));
+    box.querySelectorAll('[data-toggle-csv]').forEach(btn => btn.addEventListener('click', () => {{
+      const sid = btn.dataset.toggleCsv;
+      sigState.openCsvId = (sigState.openCsvId === sid) ? null : sid;
+      renderSignals();
+    }}));
+    box.querySelectorAll('.csv-drawer').forEach(panel => {{
+      const sid = panel.dataset.csvFor;
+      const sigObj = SIGNALS.find(x => x.id === sid);
+      if (!sigObj) return;
+      panel.querySelectorAll('[data-f]').forEach(inp => inp.addEventListener('input', () => {{
+        const cur = getTriage(sid);
+        const edits = {{ ...(cur.edits || {{}}), [inp.dataset.f]: inp.value }};
+        triageMap[sid] = {{ ...cur, edits }};
+        saveTriage();
+        const d = buildPromoteDraft(sigObj, 0);
+        panel.querySelector('[data-preview="case"]').textContent = d.caseCsv;
+        panel.querySelector('[data-preview="src"]').textContent = d.srcCsv;
+      }}));
+    }});
+    box.querySelectorAll('[data-copy-one]').forEach(btn => btn.addEventListener('click', async () => {{
+      const sigObj = SIGNALS.find(x => x.id === btn.dataset.sid);
+      if (!sigObj) return;
+      const d = buildPromoteDraft(sigObj, 0);
+      const txt = btn.dataset.copyOne === 'case' ? d.caseCsv : d.srcCsv;
+      try {{
+        await navigator.clipboard.writeText(txt);
+        showToast(btn.dataset.copyOne === 'case' ? '已複製 cases_all_v4.csv 升格列' : '已複製 sources_all_v4.csv 來源列');
+      }} catch (e) {{
+        showToast('瀏覽器限制剪貼簿存取');
+      }}
+    }}));
   }}
   document.getElementById('sig-pg-info').textContent = `第 ${{sigState.page}} / ${{totalPages}} 頁（共 ${{total}} 則）`;
   document.getElementById('sig-prev').disabled = sigState.page <= 1;
@@ -2047,6 +2914,7 @@ bindTooltips();
 syncCaseUI();
 renderCaseTable();
 renderSignals();
+computeNetworkLayout('all');
 
 (function restoreFromHash() {{
   const h = location.hash.replace(/^#/, '');
