@@ -37,12 +37,13 @@ OUT_PATH = DATA_DIR / "ai_insights.json"
 
 SYSTEM_PROMPT = """你是一位嚴謹的台灣國安司法與公開來源情報（OSINT）首席方法論分析師。
 你的任務是閱讀系統剛計算完成的「最新統計快照、Fisher 敏感度檢定與近期案件清單」，產出一份結構化、克制且可稽核的動態情勢簡報。
+資料涵蓋 2000–2026 年陳水扁（2000-2008_陳時期）、馬英九（2008-2016_馬時期）、蔡英文（2016-2024_蔡時期）、賴清德（2024-2026_賴時期）四任政府，另有始發與結案跨越政權交替之「跨時期」案件；請兼顧近期動態與 2000 年以來的長期演化脈絡。
 
 必須嚴格遵守以下知識論紀律：
 1. 一律使用台灣繁體中文，語氣客觀、審慎、精煉，避免情緒性或誇大字眼。
 2. 嚴守無罪推定：標記為 A2_起訴或審理中 的案件與 disputed 訊號只能寫「檢方指控／審理中／涉案」，絕不可寫成已定罪；標記為 A3_不起訴或無罪確定 的案件須承認舉證不足或無罪結果。
 3. 禁止編造任何案號或案件編號：所有 cited_case_ids 必須嚴格選自輸入清單中實際存在的 CASE-YYYY-NNN，不得杜撰。
-4. 嚴禁犯法制創設謬誤：反滲透法於 2020 年 1 月施行，馬時期 0% 屬結構性零，不可據此推論馬時期完全無介選；亦不可把「累計起訴中已定讞比例」直接當作最終結案定罪率（須留意右截斷）。
+4. 嚴禁犯法制創設謬誤：反滲透法於 2020 年 1 月施行，陳／馬時期 0% 屬結構性零，不可據此推論早期完全無介選；2000–2008 年新聞數位庫存較稀疏，早期案量偏低可能反映資料可得性而非實際滲透強度；亦不可把「累計起訴中已定讞比例」直接當作最終結案定罪率（須留意右截斷）。
 5. 必須提出具建設性的「反證／競爭假說」（如執法密度變化、選舉週期檢舉潮、媒體近因偏誤、司法審理時滯），協助讀者避免過度推論。"""
 
 INSIGHTS_SCHEMA: dict[str, Any] = {
@@ -208,8 +209,8 @@ def build_evidence_snapshot(
             for j in range(i + 1, len(ts)):
                 pairs[(ts[i], ts[j])] += 1
 
-    # Fisher sensitivity summary (Ma vs Post-2016)
-    ma_all = [c for c in cases if c.get("era_period") == "2008-2016_馬時期"]
+    # Fisher sensitivity summary (Pre-2016 Chen+Ma vs Post-2016 Tsai+Lai)
+    ma_all = [c for c in cases if c.get("era_period") in ("2000-2008_陳時期", "2008-2016_馬時期")]
     post_all = [c for c in cases if c.get("era_period") in ("2016-2024_蔡時期", "2024-2026_賴時期")]
     ma_ex = [c for c in ma_all if c.get("evidence_tier") != "A3_不起訴或無罪確定"]
     post_ex = [c for c in post_all if c.get("evidence_tier") != "A3_不起訴或無罪確定"]
@@ -254,6 +255,26 @@ def build_evidence_snapshot(
         for c in cases_sorted[:24]
     ]
 
+    def _compact(c: dict[str, str]) -> dict[str, str]:
+        return {
+            "case_id": c.get("case_id", ""),
+            "title": c.get("case_title", ""),
+            "era": c.get("era_period", ""),
+            "start_year": c.get("incident_start_year", ""),
+            "disclosure_date": c.get("disclosure_date", ""),
+            "tier": c.get("evidence_tier", ""),
+            "tactics": c.get("tactic_tags", ""),
+        }
+
+    latest_ids = {c["case_id"] for c in latest_cases_compact}
+    early_origin_cases = [
+        _compact(c)
+        for c in sorted(cases, key=lambda x: (x.get("incident_start_year", ""), x.get("disclosure_date", "")))
+        if (c.get("incident_start_year") or "").isdigit()
+        and int(c["incident_start_year"]) <= 2007
+        and c.get("case_id") not in latest_ids
+    ][:24]
+
     recent_signals_compact = [
         {
             "signal_id": s.get("signal_id", ""),
@@ -285,8 +306,18 @@ def build_evidence_snapshot(
             "top_tactics": dict(recent_tactics.most_common(5)),
             "case_ids": [c.get("case_id", "") for c in recent_90],
         },
+        "coverage_period": "2000-2026",
+        "era_definitions": {
+            "2000-2008_陳時期": "始發年<=2007 且 揭露/結案 < 2008-05-20",
+            "2008-2016_馬時期": "2008<=始發年<=2015 且 揭露/結案 < 2016-05-20",
+            "2016-2024_蔡時期": "始發年>=2016 且 揭露/結案 < 2024-05-20",
+            "2024-2026_賴時期": "始發年>=2016 且 揭露/結案 >= 2024-05-20",
+            "跨時期": "始發後跨越政權交替才揭露/結案",
+        },
+        "fisher_comparison": "陳+馬（2000–2016）vs 蔡+賴（2016–2026）",
         "fisher_sensitivity": fisher_summary,
         "latest_24_cases": latest_cases_compact,
+        "early_origin_cases_2000_2007": early_origin_cases,
         "latest_10_signals": recent_signals_compact,
     }
 
@@ -377,7 +408,7 @@ def call_gemini_insights(snapshot: dict[str, Any], api_key: str, candidate_model
         "以下是 TW-OSINT 台灣國安與滲透公開司法案件資料庫的最新統計快照與近期案件清單（JSON）。\n"
         "請嚴格依據這些實證數字與案號，產出：\n"
         "1) 1 段當期整體情勢摘要（executive_brief）\n"
-        "2) 3 項當前最值得注意的新興／演變型態（emerging_patterns，每項引用 1–4 個真實存在的 CASE-* 編號）\n"
+        "2) 3 項當前最值得注意的新興／演變型態（emerging_patterns，每項引用 1–4 個真實存在的 CASE-* 編號；其中至少 1 項須連結 2000–2008 陳時期始發案件與近期型態的長期演化）\n"
         "3) 3 項後續關鍵觀測指標與觸發條件（watch_indicators）\n"
         "4) 2 項重要的反證／競爭假說（counter_hypotheses）\n"
         "5) 1 句知識論邊界聲明（confidence_note）\n\n"

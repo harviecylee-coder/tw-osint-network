@@ -1,5 +1,5 @@
 """
-TW-OSINT 2008–2026 整合式情報看板 v6（以人為本的調查新聞視覺化與多維互動系統）
+TW-OSINT 2000–2026 整合式情報看板 v6.6（以人為本的調查新聞視覺化與多維互動系統）
 自動讀取 data/ 下的 CSV 與 pending_review.jsonl，產出：
   - taiwan_osint_report_v5.html（相容舊檔名）
   - index.html（供 GitHub Pages 直接使用）
@@ -92,6 +92,8 @@ def fisher_exact_two_sided(a: int, b: int, c: int, d: int) -> float:
 
 
 def short_era(era: str) -> str:
+    if "陳時期" in era:
+        return "陳時期"
     if "馬時期" in era:
         return "馬時期"
     if "蔡時期" in era:
@@ -178,10 +180,10 @@ def main() -> None:
             for c in cases
             if ("海軍" in (c.get("case_title", "") + c.get("summary_neutral", "")) or "海巡" in (c.get("case_title", "") + c.get("summary_neutral", "")))
         ),
-        "軍情局": sum(1 for c in cases if "軍情局" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
-        "憲兵": sum(1 for c in cases if "憲兵" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
+        "軍情": sum(1 for c in cases if "軍情局" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
+        "憲": sum(1 for c in cases if "憲兵" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
     }
-    branch_summary = "／".join(f"{k}{v}" for k, v in branch_counts.items() if v > 0)
+    branch_summary = "·".join(f"{k}{v}" for k, v in branch_counts.items() if v > 0)
     intel_org_cnt = pairs[("情報蒐集", "發展組織")]
     elec_org_cnt = pairs[("介選金流", "社團滲透")]
     anti_inf_cnt = sum(1 for c in cases if "反滲透法" in (c.get("legal_statutes") or ""))
@@ -190,7 +192,7 @@ def main() -> None:
     ma_soc_elec = sum(
         1
         for c in cases
-        if c.get("era_period") == "2008-2016_馬時期"
+        if c.get("era_period") in ("2000-2008_陳時期", "2008-2016_馬時期")
         and ("社團滲透" in (c.get("tactic_tags") or "") or "介選金流" in (c.get("tactic_tags") or ""))
     )
     tsai_soc = era_tac["2016-2024_蔡時期"]["社團滲透"]
@@ -203,6 +205,14 @@ def main() -> None:
     )
     lai_post2024_start = len(lai_cases) - lai_pre2024_start
     start_2023_cnt = sum(start_year_tier[2023].values())
+    chen_cases = [c for c in cases if c.get("era_period") == "2000-2008_陳時期"]
+    chen_intel = sum(1 for c in chen_cases if "情報蒐集" in (c.get("tactic_tags") or ""))
+    chen_origin_cross = sum(
+        1
+        for c in cases
+        if c.get("era_period") == "跨時期" and (c.get("incident_start_year") or "").isdigit() and int(c["incident_start_year"]) <= 2007
+    )
+    chen_origin_total = len(chen_cases) + chen_origin_cross
 
     active_mil_ids = match_ids(lambda c: "現役" in (c.get("case_title", "") + c.get("summary_neutral", "") + c.get("judicial_outcome", "")))
     debt_ids = match_ids(lambda c: any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("欠債", "放款", "簽賭", "缺錢", "債務", "財務困難")))
@@ -251,8 +261,9 @@ def main() -> None:
     sent_med = round(statistics.median(a1_finite), 2) if a1_finite else 0.0
     sent_q1, _, sent_q3 = statistics.quantiles(a1_finite, n=4) if len(a1_finite) >= 4 else (0.0, 0.0, 0.0)
 
-    # Fisher exact tests (Ma vs Post-2016 Tsai+Lai): BOTH Full Sample AND Excl-A3 Sensitivity Test
-    ma_grp = [c for c in cases if c.get("era_period") == "2008-2016_馬時期"]
+    # Fisher exact tests (Pre-2016 Chen+Ma vs Post-2016 Tsai+Lai): BOTH Full Sample AND Excl-A3 Sensitivity Test
+    ma_only_grp = [c for c in cases if c.get("era_period") == "2008-2016_馬時期"]
+    ma_grp = [c for c in cases if c.get("era_period") in ("2000-2008_陳時期", "2008-2016_馬時期")]
     post_grp = [c for c in cases if c.get("era_period") in ("2016-2024_蔡時期", "2024-2026_賴時期")]
     ma_no_a3 = [c for c in ma_grp if c.get("evidence_tier") != "A3_不起訴或無罪確定"]
     post_no_a3 = [c for c in post_grp if c.get("evidence_tier") != "A3_不起訴或無罪確定"]
@@ -321,7 +332,7 @@ def main() -> None:
         max_y = max(bucket.keys(), default=2026)
         all_years = list(range(min_y, max_y + 1))
         max_y_total = max((sum(bucket[y].values()) for y in all_years), default=1)
-        tl_w, tl_h = 740, 196
+        tl_w, tl_h = 760, 200
         pad_l, pad_r, pad_t, pad_b = 30, 16, 28, 30
         plot_w = tl_w - pad_l - pad_r
         plot_h = tl_h - pad_t - pad_b
@@ -346,7 +357,7 @@ def main() -> None:
                     f'<line x1="{sx:.1f}" y1="{pad_t - 10}" x2="{sx:.1f}" y2="{pad_t + plot_h}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" opacity="0.45"/>'
                     f'<text x="{sx + 4:.1f}" y="{pad_t - 12}" font-size="10" fill="var(--muted)" font-weight="600">{era_lbl}</text>'
                 )
-        first_lbl = "扁時期" if min_y < 2008 else "馬時期"
+        first_lbl = "陳時期" if min_y < 2008 else "馬時期"
         tl_parts.append(f'<text x="{pad_l + 2}" y="{pad_t - 12}" font-size="10" fill="var(--muted)" font-weight="600">{first_lbl}</text>')
 
         for i, y in enumerate(all_years):
@@ -370,15 +381,23 @@ def main() -> None:
                 tl_parts.append("</g>")
             else:
                 tl_parts.append(f'<rect x="{bx:.1f}" y="{pad_t + plot_h - 2}" width="{bar_w:.1f}" height="2" rx="1" fill="var(--tint)"/>')
-            key_ticks = {min_y, max_y, 2004, 2008, 2012, 2016, 2020, 2023, 2024, 2026} if len(all_years) > 18 else {min_y, max_y, 2012, 2014, 2016, 2018, 2020, 2022, 2024, 2025, 2026}
+            key_ticks = ({yy for yy in all_years if yy % 2 == 0} | {min_y, max_y}) if len(all_years) > 18 else {min_y, max_y, 2012, 2014, 2016, 2018, 2020, 2022, 2024, 2025, 2026}
+            if len(all_years) > 18 and min_y % 2 == 1:
+                key_ticks.discard(min_y + 1)
             if y in key_ticks or len(all_years) <= 12:
                 short_y = str(y) if y in (min_y, 2008, 2016, 2024, max_y) else f"'{str(y)[2:]}"
                 tl_parts.append(f'<text x="{cx:.1f}" y="{tl_h - 10}" text-anchor="middle" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">{short_y}</text>')
 
         return f'<svg class="chart-svg" viewBox="0 0 {tl_w} {tl_h}" role="img" aria-label="{html.escape(aria_lbl)}">{"".join(tl_parts)}</svg>'
 
-    timeline_disc_svg = build_timeline_svg(year_tier, "data-drill-year", "2010至2026年度案件揭露與審理進度堆疊圖", "揭露／定讞年")
-    timeline_start_svg = build_timeline_svg(start_year_tier, "data-drill-start-year", "2002至2026年度案件案發始年堆疊圖", "案發始年")
+    disc_min_y = min(year_tier.keys(), default=2000)
+    disc_max_y = max(year_tier.keys(), default=2026)
+    start_min_y = min(start_year_tier.keys(), default=2000)
+    start_max_y = max(start_year_tier.keys(), default=2026)
+    tl_disc_title = f"{disc_min_y}–{disc_max_y} 年度案件揭露／定讞時間軸"
+    tl_start_title = f"{start_min_y}–{start_max_y} 年度案件「案發始年」分布時間軸"
+    timeline_disc_svg = build_timeline_svg(year_tier, "data-drill-year", f"{disc_min_y}至{disc_max_y}年度案件揭露與審理進度堆疊圖", "揭露／定讞年")
+    timeline_start_svg = build_timeline_svg(start_year_tier, "data-drill-start-year", f"{start_min_y}至{start_max_y}年度案件案發始年堆疊圖", "案發始年")
 
     # Interactive HTML Proportion Bars (Overview)
     def build_prop_bar(items: list[tuple[str, int, str, str]]) -> str:
@@ -405,6 +424,7 @@ def main() -> None:
         ("聲請 B", b_cnt, "var(--info)", 'data-drill-tier="B_官方調查報告"'),
     ])
     era_prop_html = build_prop_bar([
+        ("陳時期 00–08", era_counts["2000-2008_陳時期"], "var(--era-chen)", 'data-drill-era="陳時期"'),
         ("馬時期 08–16", era_counts["2008-2016_馬時期"], "var(--era-ma)", 'data-drill-era="馬時期"'),
         ("蔡時期 16–24", era_counts["2016-2024_蔡時期"], "var(--era-tsai)", 'data-drill-era="蔡時期"'),
         ("賴時期 24–26", era_counts["2024-2026_賴時期"], "var(--era-lai)", 'data-drill-era="賴時期"'),
@@ -413,6 +433,7 @@ def main() -> None:
 
     # Structure Tab: Complete Dynamic Interactive Heatmap (ALL tactics × 4 eras)
     hm_eras = [
+        ("2000-2008_陳時期", "陳 00–08", "陳時期"),
         ("2008-2016_馬時期", "馬 08–16", "馬時期"),
         ("2016-2024_蔡時期", "蔡 16–24", "蔡時期"),
         ("2024-2026_賴時期", "賴 24–26", "賴時期"),
@@ -473,6 +494,7 @@ def main() -> None:
     # Structure Tab: Era-Tier Breakdown Table (Interactive cells!)
     era_tier_rows = []
     for ekey, elbl, eshort in [
+        ("2000-2008_陳時期", "陳時期 00–08", "陳時期"),
         ("2008-2016_馬時期", "馬時期 08–16", "馬時期"),
         ("2016-2024_蔡時期", "蔡時期 16–24", "蔡時期"),
         ("2024-2026_賴時期", "賴時期 24–26", "賴時期"),
@@ -590,6 +612,22 @@ def main() -> None:
           </div>
         </div>
         <div class="chain-item">
+          <div class="chain-head"><strong>軍情局體系長期滲透鏈（陳 → 馬）</strong><span>從情報員名單外洩、越境誘捕到退役人員遭吸收與長潛伏重判</span></div>
+          <div class="chain-track">
+            {chain_node("2003", "曾昭文情報員名單洩密", "tone-risk", target_case="CASE-2003-002")}
+            <span class="cn-arr">→</span>
+            {chain_node("2005", "廖憲平刺探法輪功", "tone-risk", target_case="CASE-2005-001")}
+            <span class="cn-arr">⇢</span>
+            {chain_node("2006", "朱恭訓越境誘捕", "tone-info", target_sig="SIG-2006-001")}
+            <span class="cn-arr">→</span>
+            {chain_node("2008", "王惠賢遭上海國安吸收", "tone-risk", target_case="CASE-2008-002")}
+            <span class="cn-arr">→</span>
+            {chain_node("2010", "羅奇正18年定讞", "tone-risk", target_case="CASE-2010-001")}
+            <span class="cn-arr">→</span>
+            {chain_node("2013", "董建南誘騙軍情人員", "tone-risk", target_case="CASE-2013-002")}
+          </div>
+        </div>
+        <div class="chain-item">
           <div class="chain-head"><strong>愛國同心會／張秀葉</strong><span>從街頭抗爭衝突演化至選舉賄選與反滲透法通緝</span></div>
           <div class="chain-track">
             {chain_node("2015", "101廣場衝突判刑", "tone-muted", target_sig="SIG-2015-001")}
@@ -663,13 +701,15 @@ def main() -> None:
         ("ENT-MIL-NAV", "海軍／海巡體系", "mil", ["military"], "海軍", ["海軍", "海巡"]),
         ("ENT-MIL-MIB", "軍情局體系", "mil", ["military"], "軍情局", ["軍情局"]),
         ("ENT-MIL-MP", "憲兵／資通電軍", "mil", ["military"], "憲兵", ["憲兵", "資通電"]),
+        ("ENT-FOR-ARMS", "對美軍購／軍售管道", "broker", ["military"], "美國", ["軍售", "軍購", "美國國防部", "美防部"]),
+        ("ENT-GOV-SEC", "調查局／國安局／府院", "civic", ["party_org", "military"], "調查局", ["調查局情資", "調查局同窗", "吸收國安局", "總統府專門委員", "退休調查官"]),
         ("ENT-MIL-OTHER", "中科院／聯勤／跨軍種", "mil", ["military"], "軍聞社", ["中山科學研究院", "中科院", "聯勤", "軍聞社", "魯紀賢"]),
     ]
 
     net_entities = []
     net_edges = []
     connected_case_ids: set[str] = set()
-    era_order = {"馬時期": 1, "蔡時期": 2, "賴時期": 3, "跨時期": 4}
+    era_order = {"陳時期": 0, "馬時期": 1, "蔡時期": 2, "賴時期": 3, "跨時期": 4}
     for eid, label, role, clusters, drill_q, kws in entity_defs:
         matched_ids = []
         non_a3_ids = []
@@ -980,7 +1020,7 @@ def main() -> None:
         else:
             st_badge, st_cls = "■ 官方／已確認", "tone-info"
         sdate = s.get("first_reported_date", "")
-        era_key = "ma" if sdate < "2016-05-20" else ("tsai" if sdate < "2024-05-20" else "lai")
+        era_key = "chen" if sdate < "2008-05-20" else ("ma" if sdate < "2016-05-20" else ("tsai" if sdate < "2024-05-20" else "lai"))
         pid = (s.get("promoted_case_id") or "").strip()
         signals_js.append(
             {
@@ -1049,7 +1089,7 @@ def main() -> None:
 
         yr_m = re.search(r"(20\d{2})", f"{ret} {raw_title} {summ}")
         sug_yr = yr_m.group(1) if yr_m else built_date[:4]
-        sug_era = "2008-2016_馬時期" if int(sug_yr) <= 2015 else ("2016-2024_蔡時期" if int(sug_yr) <= 2023 else "2024-2026_賴時期")
+        sug_era = "2000-2008_陳時期" if int(sug_yr) <= 2007 else "2008-2016_馬時期" if int(sug_yr) <= 2015 else ("2016-2024_蔡時期" if int(sug_yr) <= 2023 else "2024-2026_賴時期")
         signals_js.append(
             {
                 "kind": "pending",
@@ -1081,9 +1121,10 @@ def main() -> None:
             }
         )
 
-    ma_sig = sum(1 for s in signals if s.get("first_reported_date", "") < "2016-05-20")
+    chen_sig = sum(1 for s in signals if s.get("first_reported_date", "") < "2008-05-20")
+    ma_sig = sum(1 for s in signals if "2008-05-20" <= s.get("first_reported_date", "") < "2016-05-20")
     tsai_sig = sum(1 for s in signals if "2016-05-20" <= s.get("first_reported_date", "") < "2024-05-20")
-    lai_sig = total_signals - ma_sig - tsai_sig
+    lai_sig = total_signals - chen_sig - ma_sig - tsai_sig
     sig_tab_total = total_signals + total_pending
 
     tactic_filter_pills = "".join(
@@ -1096,8 +1137,8 @@ def main() -> None:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="TW-OSINT 2008–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2008–2026 整合式情報看板 v6</title>
+<meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
+<title>TW-OSINT 2000–2026 整合式情報看板 v6.6</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -1114,7 +1155,7 @@ def main() -> None:
     --pos:#1D5C3F;  --pos-bg:rgba(29,92,63,0.10);
     --warn:#8D5808; --warn-bg:rgba(176,112,16,0.12);
     --info:#2B5368; --info-bg:rgba(43,83,104,0.11);
-    --era-ma:#5D594F; --era-tsai:#2E596E; --era-lai:#1D5C3F; --era-cross:#9B8A72;
+    --era-chen:#6E4F73; --era-ma:#5D594F; --era-tsai:#2E596E; --era-lai:#1D5C3F; --era-cross:#9B8A72;
     --font-sans:system-ui,-apple-system,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
     --font-serif:"Songti TC","Noto Serif TC","PMingLiU",Georgia,serif;
     --font-mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
@@ -1144,7 +1185,7 @@ def main() -> None:
     --pos:#76CE9F;  --pos-bg:rgba(118,206,159,0.17);
     --warn:#ECC074; --warn-bg:rgba(236,192,116,0.17);
     --info:#93C2DE; --info-bg:rgba(147,194,222,0.18);
-    --era-ma:#999488; --era-tsai:#7CA8C2; --era-lai:#6EBF95; --era-cross:#B8A488;
+    --era-chen:#C29DC8; --era-ma:#999488; --era-tsai:#7CA8C2; --era-lai:#6EBF95; --era-cross:#B8A488;
   }}
 
   *{{box-sizing:border-box;margin:0;padding:0;}}
@@ -1272,7 +1313,7 @@ def main() -> None:
   /* Charts: Timeline & Proportion Bars */
   .tl-scroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
   .chart-svg{{width:100%;height:auto;display:block;overflow:visible;}}
-  @media(max-width:560px){{.tl-scroll .chart-svg{{min-width:520px;}}}}
+  @media(max-width:560px){{.tl-scroll .chart-svg{{min-width:600px;}}}}
   .mob-scroll-cue{{display:none;font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-top:4px;text-align:right;}}
   @media(max-width:560px){{.mob-scroll-cue{{display:block;}}}}
   .tl-bar{{cursor:pointer;transition:opacity 0.15s;}}
@@ -1352,9 +1393,13 @@ def main() -> None:
   .ins-row code{{font-family:var(--font-mono);font-size:12px;background:var(--tint);padding:1px 5px;border-radius:4px;}}
 
   /* Strategic Evolution Timeline & Pillar Cards */
-  .evo-grid{{display:grid;grid-template-columns:1fr;gap:10px;margin:12px 0 16px;}}
-  @media(min-width:720px){{.evo-grid{{grid-template-columns:repeat(3,1fr);}}}}
-  .evo-stage{{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:12px 13px;}}
+  .evo-grid{{display:grid;grid-template-columns:1fr;gap:11px;margin:12px 0 16px;}}
+  @media(min-width:680px){{.evo-grid{{grid-template-columns:repeat(2,1fr);}}}}
+  .evo-stage{{background:var(--surface-2);border:1px solid var(--line);border-left:3px solid var(--info);border-radius:8px;padding:13px 15px;}}
+  .evo-stage.era-chen{{border-left-color:var(--era-chen);}}
+  .evo-stage.era-ma{{border-left-color:var(--era-ma);}}
+  .evo-stage.era-tsai{{border-left-color:var(--era-tsai);}}
+  .evo-stage.era-lai{{border-left-color:var(--era-lai);}}
   .evo-yr{{font-family:var(--font-mono);font-size:11px;font-weight:700;color:var(--info);margin-bottom:3px;}}
   .evo-title{{font-size:13.5px;font-weight:700;margin-bottom:5px;}}
   .evo-desc{{font-size:12.5px;color:var(--muted);line-height:1.5;}}
@@ -1423,16 +1468,19 @@ def main() -> None:
     .fisher-tbl .mono-cell{{font-size:10px;}}
     .fisher-tbl .mini-badge{{font-size:9.5px;padding:1px 4px;}}
   }}
-  .era-tier-tbl th.num, .era-tier-tbl td.num{{width:16%;}}
+  .era-tier-tbl th.num, .era-tier-tbl td.num{{width:15%;}}
+  .era-tier-tbl td:first-child{{white-space:nowrap;}}
+  @media(max-width:560px){{.era-tier-tbl{{min-width:420px;}}}}
 
   /* Structure Tab: Interactive Heatmap & Pair Bars */
-  .hm-wrap{{overflow-x:auto;}}
+  .hm-wrap{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
   .hm-table{{width:100%;border-collapse:separate;border-spacing:4px;font-variant-numeric:tabular-nums;}}
-  .hm-table th{{font-size:11.5px;color:var(--muted);font-weight:600;text-align:center;padding:4px;}}
-  .hm-table th:first-child{{text-align:left;width:130px;}}
+  @media(max-width:560px){{.hm-table{{min-width:450px;}}}}
+  .hm-table th{{font-size:11.5px;color:var(--muted);font-weight:600;text-align:center;padding:4px;white-space:nowrap;}}
+  .hm-table th:first-child{{text-align:left;width:120px;}}
   .hm-col-btn, .hm-row-btn{{
     border:none;background:transparent;cursor:pointer;color:var(--ink);
-    font-size:12px;font-weight:600;padding:3px 5px;border-radius:5px;transition:background 0.12s;
+    font-size:12px;font-weight:600;padding:3px 5px;border-radius:5px;transition:background 0.12s;white-space:nowrap;
   }}
   .hm-row-btn{{display:flex;align-items:center;justify-content:space-between;width:100%;gap:6px;text-align:left;}}
   .hm-tot{{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);}}
@@ -1646,9 +1694,10 @@ def main() -> None:
     padding:6px 9px;text-align:left;cursor:pointer;transition:all 0.13s;
   }}
   .broker-row:hover, .broker-row.active{{border-color:var(--info);background:var(--info-bg);}}
-  .broker-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;}}
-  .broker-name{{font-weight:700;display:inline-flex;align-items:center;gap:6px;}}
-  .broker-meta{{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);white-space:nowrap;}}
+  .broker-top{{display:flex;align-items:center;justify-content:space-between;gap:4px 8px;font-size:12px;}}
+  .broker-name{{font-weight:700;display:inline-flex;align-items:center;gap:6px;min-width:0;}}
+  .broker-meta{{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);white-space:nowrap;flex-shrink:0;}}
+  @media(max-width:440px){{.broker-top{{flex-wrap:wrap;}}}}
   .broker-bar-track{{height:4px;background:var(--tint);border-radius:999px;overflow:hidden;margin-top:4px;}}
   .broker-bar-fill{{height:100%;border-radius:999px;}}
 
@@ -1718,7 +1767,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2008–2026</strong><span>v6 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v6.6 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -1743,7 +1792,7 @@ def main() -> None:
   <section id="panel-overview" class="panel active" role="tabpanel">
     <div class="hero-head">
       <h1 class="headline">滲透樣態從軍情洩密，擴散至政黨與基層金流</h1>
-      <div class="sub-line">已核實 <strong>{total_cases} 案</strong>（{total_sources} 筆原始來源）與 {total_signals} 則查證訊號橫跨三任政府；點擊任一指標卡、年表長條或比例區塊皆可直接下鑽對應案件。</div>
+      <div class="sub-line">已核實 <strong>{total_cases} 案</strong>（{total_sources} 筆原始來源）與 {total_signals} 則查證訊號橫跨陳、馬、蔡、賴四任政府（2000–2026）；點擊任一指標卡、年表長條或比例區塊皆可直接下鑽對應案件。</div>
     </div>
 
     <div class="insight-strip">
@@ -1755,7 +1804,7 @@ def main() -> None:
       <button type="button" class="kpi-card" data-drill-reset="1">
         <div class="kpi-top"><span class="kpi-lbl">主幹司法／官方案件</span><span class="kpi-go">看全部 ›</span></div>
         <div class="kpi-val">{total_cases}<span class="kpi-unit">案</span></div>
-        <div class="kpi-meta">馬 <strong>{era_counts["2008-2016_馬時期"]}</strong> · 蔡 <strong>{era_counts["2016-2024_蔡時期"]}</strong> · 賴 <strong>{era_counts["2024-2026_賴時期"]}</strong> · 跨 <strong>{era_counts["跨時期"]}</strong></div>
+        <div class="kpi-meta">陳 <strong>{era_counts["2000-2008_陳時期"]}</strong> · 馬 <strong>{era_counts["2008-2016_馬時期"]}</strong> · 蔡 <strong>{era_counts["2016-2024_蔡時期"]}</strong> · 賴 <strong>{era_counts["2024-2026_賴時期"]}</strong> · 跨 <strong>{era_counts["跨時期"]}</strong></div>
         <div class="kpi-foot">{total_sources} 筆來源 · <span class="nowrap">{built_date}</span></div>
       </button>
 
@@ -1770,7 +1819,7 @@ def main() -> None:
         <div class="kpi-top"><span class="kpi-lbl">涉退役背景占比</span><span class="kpi-go">篩退役 ›</span></div>
         <div class="kpi-val">{retired_pct}%</div>
         <div class="kpi-meta"><strong>{retired_cases} 案</strong>涉退役軍官・<strong>{active_mil_cnt} 案</strong>涉現役軍士官</div>
-        <div class="kpi-foot">軍種涵蓋：{branch_summary}</div>
+        <div class="kpi-foot">軍種：{branch_summary}</div>
       </button>
 
       <button type="button" class="kpi-card" data-drill-sort="lag_desc">
@@ -1785,7 +1834,7 @@ def main() -> None:
     <div class="card">
       <div class="card-head">
         <div>
-          <div class="c-title" id="tl-title">2010–2026 年度案件揭露／定讞時間軸</div>
+          <div class="c-title" id="tl-title" data-title-disc="{html.escape(tl_disc_title)}" data-title-start="{html.escape(tl_start_title)}">{html.escape(tl_disc_title)}</div>
           <div class="c-sub">點擊任一年份長條 → 下鑽檢視該年案件</div>
         </div>
         <div class="pill-scroll" style="flex:0 1 auto;" role="group" aria-label="時間軸視角切換">
@@ -1822,7 +1871,7 @@ def main() -> None:
           <div class="prop-lbl">時期分布（依統一口徑：始發年 × 司法節點）</div>
           {era_prop_html}
         </div>
-        <div class="c-note">時期定義：馬時期（2015前始發且2016/05/20前結案）· 跨時期（2015前始發但2016/05/20後結案）· 蔡／賴時期（2016後始發，依2024/05/20區分最新司法節點）。</div>
+        <div class="c-note">時期定義：陳時期（2007前始發且2008/05/20前結案）· 馬時期（2008–2015始發且2016/05/20前結案）· 跨時期（始發後跨越政權交替才揭露／結案，其中 {chen_origin_cross} 案始發於陳時期）· 蔡／賴時期（2016後始發，依2024/05/20區分最新司法節點）。</div>
       </div>
 
       <div class="card">
@@ -1860,7 +1909,7 @@ def main() -> None:
 
     <div class="card">
       <div class="c-title" style="margin-bottom:6px;">深度分析導航</div>
-      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">雙軌自動洞見引擎、演化鏈與 Fisher 敏感度檢定</div><div class="j-sub">近 90 天規則脈動 · AI 動態戰略簡報（案號防幻覺驗證）· 5 條跨時期演化鏈</div></div><span class="j-go">看洞見 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">雙軌自動洞見引擎、演化鏈與 Fisher 敏感度檢定</div><div class="j-sub">近 90 天規則脈動 · AI 動態戰略簡報（案號防幻覺驗證）· 6 條跨時期演化鏈</div></div><span class="j-go">看洞見 ›</span></button>
       <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">實體網絡圖譜（支援隱藏無罪案）與 8 手法互動熱圖</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 全庫實體關聯對照</div></div><span class="j-go">看結構 ›</span></button>
       <button type="button" class="jump-btn" data-jump-tab="signals"><div><div class="j-main">查證爭議訊號與 AI 回填待審分流</div><div class="j-sub">已查證訊號 {total_signals} 則 · 自動回填待人工複核 {total_pending} 則（支援搜尋與 CSV 升格）</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
     </div>
@@ -1885,7 +1934,7 @@ def main() -> None:
 
     <div class="card">
       <div class="card-head">
-        <div class="c-title">5 條跨時期關鍵實體演化鏈</div>
+        <div class="c-title">6 條跨時期關鍵實體演化鏈</div>
         <div class="c-sub">點擊任一節點 → 直接開啟案件詳情或爭議訊號</div>
       </div>
       {chains_html}
@@ -1895,22 +1944,27 @@ def main() -> None:
     <!-- Structured Strategic Assessment -->
     <div class="card">
       <div class="card-head">
-        <div class="c-title">中共對台滲透與灰色地帶戰略推估（2008–2026 演化 → 2027–2028 觀測）</div>
+        <div class="c-title">中共對台滲透與灰色地帶戰略推估（2000–2026 演化 → 2027–2028 觀測）</div>
         <div class="c-sub">點擊實證指標膠囊 → 1:1 案件清單</div>
       </div>
 
       <div class="evo-grid" data-ep-group="fact">
-        <div class="evo-stage">
-          <div class="evo-yr">PHASE 1 · 2008–2016（馬 n={len(ma_grp)}；跨時期 {era_counts["跨時期"]}）</div>
-          <div class="evo-title">高階軍情單點滲透期</div>
-          <div class="evo-desc">以退役將校、軍情局與軍購人脈為核心（高門檻、長潛伏）；公開案中社團滲透與介選金流均為 0 案。</div>
+        <div class="evo-stage era-chen">
+          <div class="evo-yr">PHASE 0 · 2000–2008（陳 n={len(chen_cases)}；另 {chen_origin_cross} 案陳時期始發跨期）</div>
+          <div class="evo-title">軍事情治傳統諜報＋制度化統戰佈局期</div>
+          <div class="evo-desc">標的集中於海軍艦艇、軍情局情報員名單、中科院飛彈、電展室破譯與對美軍購機密（情報蒐集 {chen_intel}/{len(chen_cases)} 案）；同期 2003 三戰、2005 反分裂國家法與國共論壇、2007 台企聯成立，鋪設後續統戰平台。</div>
         </div>
-        <div class="evo-stage">
+        <div class="evo-stage era-ma">
+          <div class="evo-yr">PHASE 1 · 2008–2016（馬 n={len(ma_only_grp)}；跨時期 {era_counts["跨時期"]}）</div>
+          <div class="evo-title">高階軍情單點滲透期</div>
+          <div class="evo-desc">延續陳時期始發之長潛伏案於此期集中定讞，並以退役將校、軍情局與台商人脈為核心（高門檻、長潛伏）；公開案中社團滲透與介選金流均為 0 案。</div>
+        </div>
+        <div class="evo-stage era-tsai">
           <div class="evo-yr">PHASE 2 · 2016–2024（蔡結案 n={era_counts["2016-2024_蔡時期"]}；16–23 始發高峰）</div>
           <div class="evo-title">統戰外圍與法制反制期</div>
           <div class="evo-desc">滲透外溢至政黨、同鄉／婦聯與基層旅遊；2019/06 國安五法修法（重判 7 年以上）與 2020/01 反滲透法施行後執法工具成形。</div>
         </div>
-        <div class="evo-stage">
+        <div class="evo-stage era-lai">
           <div class="evo-yr">PHASE 3 · 2024–2026（賴節點 n={len(lai_cases)}｜{lai_pre2024_start} 案 16–23 始發）</div>
           <div class="evo-title">基層債務圍獵、認知前置與餘波揭露期</div>
           <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於此期偵審；同期新發 {lai_post2024_start} 案轉向現役士官兵債務吸收、投降心戰拍片與加密貨幣。</div>
@@ -1955,7 +2009,7 @@ def main() -> None:
       <div class="card">
         <div class="card-head">
           <div class="c-title">量化統計與 Fisher 敏感度檢定</div>
-          <div class="c-sub">馬 vs 2016後始發</div>
+          <div class="c-sub">陳＋馬 vs 2016後始發</div>
         </div>
         <div class="insight-strip" style="margin-bottom:10px;font-size:12.5px;">
           <span class="ep-tag ep-fact">● 中位數</span>潛伏＋審理跨距中位數 <strong>{med_lag} 年</strong>（IQR {lag_q1:.1f}–{lag_q3:.1f}）；A1 實判徒刑中位數 <strong>{sent_med} 年</strong>（IQR {sent_q1:.2f}–{sent_q3:.2f}，已排除緩刑，含 {life_cnt} 案無期）。
@@ -1966,14 +2020,15 @@ def main() -> None:
             <tbody>{fisher_table_html}</tbody>
           </table>
         </div>
-        <div class="c-note">註：排除跨時期 {era_counts["跨時期"]} 案以防汙染對照組。<code>*反滲透法</code> 於 2020/01 施行，馬時期為結構性零（僅反映新法啟用）。雙尾檢定屬探索性證據。</div>
+        <div class="c-note">註：排除跨時期 {era_counts["跨時期"]} 案以防汙染對照組。<code>*反滲透法</code> 於 2020/01 施行，陳＋馬時期為結構性零（僅反映新法啟用）。雙尾檢定屬探索性證據。</div>
       </div>
 
       <div class="card">
         <div class="c-title" style="margin-bottom:10px;">核心分析洞察與競爭假說檢核</div>
+        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>陳時期為長潛伏源頭：</strong>{chen_origin_total} 案始發於 2000–2007 年（陳時期結案 {len(chen_cases)} 案＋跨期 {chen_origin_cross} 案），情報蒐集占陳時期 {chen_intel}/{len(chen_cases)} 案，多於馬時期才偵破定讞，顯示「始發」與「揭露」間存在跨政權時差。</div>
         <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是跨時期持續脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種：{branch_summary}）；「情報蒐集＋發展組織」共現 <strong>{intel_org_cnt} 案</strong>，跨時期未見下降。</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具與標的同步外溢：</strong>馬時期 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），啟用 <code>反滲透法</code>（{anti_inf_cnt}）、<code>洗錢防制法</code>（{aml_cnt}）、<code>憲法訴訟法</code>（{const_cnt}）。</div>
-        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>案量上升受三項結構因子共同驅動：</strong>① 2019 國安五法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存之<strong>近因偏誤</strong>。</div>
+        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具與標的同步外溢：</strong>陳＋馬時期 {len(ma_grp)} 案中僅 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），啟用 <code>反滲透法</code>（{anti_inf_cnt}）、<code>洗錢防制法</code>（{aml_cnt}）、<code>憲法訴訟法</code>（{const_cnt}）。</div>
+        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>案量上升受三項結構因子共同驅動：</strong>① 2019 國安五法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存之<strong>近因偏誤</strong>（2000–2008 年報導數位化較稀疏，陳時期 {len(chen_cases)} 案多為重大軍事共諜，基層案可能低估）。</div>
         <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理時滯造成右截斷錯覺：</strong>平均跨距 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 {lai_pre2024_start}/{len(lai_cases)} 案實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率。</div>
         <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決；② 宮廟／里長案最高法院對反滲透法主觀犯意標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號。</div>
       </div>
@@ -2045,6 +2100,7 @@ def main() -> None:
           <div class="c-sub">點擊格子＝雙維篩選</div>
         </div>
         {heatmap_html}
+        <div class="mob-scroll-cue">← 左右滑動檢視 5 時期熱圖 →</div>
         <div class="c-note">色階：深紅磚＝高頻熱區（≥6 案）；琥珀＝中頻（3–5 案）；靜藍＝低頻（1–2 案）；淺灰＝0 案。</div>
       </div>
 
@@ -2073,6 +2129,7 @@ def main() -> None:
           </tbody>
         </table>
       </div>
+      <div class="mob-scroll-cue">← 左右滑動檢視完整證據層級 →</div>
       <div class="c-note">{b_tier_note}</div>
     </div>
   </section>
@@ -2101,6 +2158,7 @@ def main() -> None:
         <span class="f-label">時期</span>
         <div class="pill-scroll">
           <button type="button" class="pill era-pill active" data-era="all">全部 <span class="pill-n">{total_cases}</span></button>
+          <button type="button" class="pill era-pill" data-era="陳時期">陳時期 <span class="pill-n">{era_counts["2000-2008_陳時期"]}</span></button>
           <button type="button" class="pill era-pill" data-era="馬時期">馬時期 <span class="pill-n">{era_counts["2008-2016_馬時期"]}</span></button>
           <button type="button" class="pill era-pill" data-era="蔡時期">蔡時期 <span class="pill-n">{era_counts["2016-2024_蔡時期"]}</span></button>
           <button type="button" class="pill era-pill" data-era="賴時期">賴時期 <span class="pill-n">{era_counts["2024-2026_賴時期"]}</span></button>
@@ -2183,11 +2241,17 @@ def main() -> None:
           <button type="button" class="pill sig-pill" data-sig-filter="new_only">✨ 疑似新案 <span class="pill-n">{pending_new_cnt}</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="dup_only">⚠ 疑似重複 <span class="pill-n">{pending_dup_cnt}</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="todo">待處理 <span class="pill-n" id="pill-todo-n">{total_pending}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="promoted_mark">★ 已標記擬升格 <span class="pill-n" id="pill-prom-n">0</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="promoted_mark">★ 擬升格 <span class="pill-n" id="pill-prom-n">0</span></button>
           <button type="button" class="pill sig-pill" data-sig-filter="auto_passed">引文通過 <span class="pill-n">{pending_auto_passed}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="lai">賴時期 <span class="pill-n">{lai_sig}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="tsai">蔡時期 <span class="pill-n">{tsai_sig}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="ma">馬時期 <span class="pill-n">{ma_sig}</span></button>
+        </div>
+      </div>
+      <div class="filter-row">
+        <span class="f-label">時期</span>
+        <div class="pill-scroll">
+          <button type="button" class="pill sig-pill" data-sig-filter="chen">陳時期 00–08 <span class="pill-n">{chen_sig}</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="ma">馬時期 08–16 <span class="pill-n">{ma_sig}</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="tsai">蔡時期 16–24 <span class="pill-n">{tsai_sig}</span></button>
+          <button type="button" class="pill sig-pill" data-sig-filter="lai">賴時期 24–26 <span class="pill-n">{lai_sig}</span></button>
         </div>
       </div>
     </div>
@@ -2205,7 +2269,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    人本互動設計檢核 v6.5：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
+    人本互動設計檢核 v6.6（2000–2026 四任政府）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -2322,9 +2386,8 @@ document.querySelectorAll('.tl-mode-pill').forEach(btn => btn.addEventListener('
   const isStart = mode === 'start';
   document.getElementById('tl-view-disc').style.display = isStart ? 'none' : '';
   document.getElementById('tl-view-start').style.display = isStart ? '' : 'none';
-  document.getElementById('tl-title').textContent = isStart
-    ? '2002–2026 年度案件「案發始年」分布時間軸'
-    : '2010–2026 年度案件揭露／定讞時間軸';
+  const tlTitle = document.getElementById('tl-title');
+  tlTitle.textContent = isStart ? tlTitle.dataset.titleStart : tlTitle.dataset.titleDisc;
   showToast(isStart ? '已切換：按案發始年（2023 大選前夕為始發高峰）' : '已切換：按司法揭露／定讞年');
 }}));
 
@@ -3068,7 +3131,7 @@ function getFilteredSignals() {{
     if (f === 'todo' && !(s.kind === 'pending' && !st)) return false;
     if (f === 'promoted_mark' && !(s.kind === 'pending' && st === 'promote')) return false;
     if (f === 'auto_passed' && !(s.kind === 'pending' && s.review_status === 'auto_passed')) return false;
-    if (['ma', 'tsai', 'lai'].includes(f) && s.era !== f) return false;
+    if (['chen', 'ma', 'tsai', 'lai'].includes(f) && s.era !== f) return false;
     if (q) {{
       const hay = (s.id + ' ' + s.category + ' ' + s.title + ' ' + (s.raw_title || '') + ' ' + s.summary + ' ' + s.counter + ' ' + (s.dup_case_id || '')).toLowerCase();
       if (!hay.includes(q)) return false;
@@ -3130,6 +3193,7 @@ function renderSignals() {{
                 <option value="2024-2026_賴時期" ${{d.era==='2024-2026_賴時期'?'selected':''}}>2024-2026_賴時期</option>
                 <option value="2016-2024_蔡時期" ${{d.era==='2016-2024_蔡時期'?'selected':''}}>2016-2024_蔡時期</option>
                 <option value="2008-2016_馬時期" ${{d.era==='2008-2016_馬時期'?'selected':''}}>2008-2016_馬時期</option>
+                <option value="2000-2008_陳時期" ${{d.era==='2000-2008_陳時期'?'selected':''}}>2000-2008_陳時期</option>
                 <option value="跨時期" ${{d.era==='跨時期'?'selected':''}}>跨時期</option>
               </select>
             </div>
@@ -3413,7 +3477,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v6｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v6.6｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
 
 
 if __name__ == "__main__":
