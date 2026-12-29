@@ -374,9 +374,14 @@ def build_latency_svg(domain_latencies: list[dict[str, Any]]) -> str:
 
     for idx, d in enumerate(domain_latencies):
         cy = y0 + idx * row_h + 14
-        # Alternating soft stripe
-        if idx % 2 == 1:
-            parts.append(f'<rect x="8" y="{cy - 17}" width="{W - 16}" height="{row_h - 2}" rx="6" fill="var(--tint)" opacity="0.55"/>')
+        tkey = d["track_key"]
+        is_def = " active" if tkey == "civic" else ""
+        parts.append(
+            f'<g class="lat-row{is_def}" data-lag-track-pick="{tkey}" role="button" tabindex="0" '
+            f'aria-label="點擊檢視 {html.escape(d["short"])} 前導軌跡">'
+            f'<rect class="lat-row-bg" x="8" y="{cy - 17}" width="{W - 16}" height="{row_h - 2}" rx="6" '
+            f'fill="var(--tint)" opacity="{"0.55" if idx % 2 == 1 else "0.01"}"/>'
+        )
 
         # Domain label
         parts.append(
@@ -387,7 +392,7 @@ def build_latency_svg(domain_latencies: list[dict[str, Any]]) -> str:
         # Macro Precursor Lag (upper thin dashed bar)
         mlag = d["macro_lag"]
         mx_end = sx(mlag)
-        tip_m = f"{d['short']} 宏觀前導時差：約 {mlag} 年（{d['macro_span']}）"
+        tip_m = f"{d['short']} 宏觀前導時差：約 {mlag} 年（{d['macro_span']}）｜點擊切換下方軌跡"
         parts.append(
             f'<g data-tip="{html.escape(tip_m)}">'
             f'<line x1="{x0:.1f}" y1="{cy - 5}" x2="{mx_end:.1f}" y2="{cy - 5}" '
@@ -399,13 +404,14 @@ def build_latency_svg(domain_latencies: list[dict[str, Any]]) -> str:
 
         # Case-level empirical incubation IQR bar + median dot (lower solid bar)
         qx1, qx2, medx = sx(d["q1"]), sx(d["q3"]), sx(d["median"])
-        tip_c = f"{d['short']} 個案潛伏期：中位數 {d['median']} 年（IQR {d['q1']}–{d['q3']} 年｜平均 {d['mean']} 年｜最長 {d['max']} 年 {d['max_case_id']}）"
+        tip_c = f"{d['short']} 個案潛伏期：中位數 {d['median']} 年（IQR {d['q1']}–{d['q3']} 年｜平均 {d['mean']} 年｜最長 {d['max']} 年 {d['max_case_id']}）｜點擊切換下方軌跡"
         parts.append(
             f'<g data-tip="{html.escape(tip_c)}">'
             f'<line x1="{qx1:.1f}" y1="{cy + 9}" x2="{max(qx2, qx1 + 3):.1f}" y2="{cy + 9}" '
             f'stroke="{d["color"]}" stroke-width="6" stroke-linecap="round" opacity="0.35"/>'
             f'<circle cx="{medx:.1f}" cy="{cy + 9}" r="4.8" fill="{d["color"]}" stroke="var(--surface)" stroke-width="1.5"/>'
             f'<text x="{max(qx2, medx) + 9:.1f}" y="{cy + 12}" font-size="10" font-family="var(--font-mono)" font-weight="700" fill="var(--ink)">中位 {d["median"]}年 (IQR {d["q1"]:g}–{d["q3"]:g})</text>'
+            '</g>'
             '</g>'
         )
 
@@ -420,23 +426,23 @@ def build_precursor_lag_html(
     signals: list[dict[str, str]],
     annotated: list[tuple[dict[str, str], str, str, str, str]],
 ) -> tuple[str, dict[str, Any]]:
-    """Build 5-Domain Unified Precursor-to-Prosecution Lag & Empirical Latency Correlation Model (v8.0)."""
+    """Build 5-Domain Unified Precursor-to-Prosecution Lag & Empirical Latency Correlation Model (v8.1)."""
     case_map = {c.get("case_id", ""): c for c in cases if c.get("case_id")}
     sig_map = {s.get("signal_id", ""): s for s in signals if s.get("signal_id")}
 
     # Empirical incubation latency per target domain
     dom_order = [
-        ("國軍現退役與軍情", "國軍現退役與軍情", "var(--pos)", 8, "2016 退將赴京 → 2024 退將首罰（另 2003 三戰貫穿全期）"),
-        ("府院國會與情治文官", "府院國會與情治", "var(--era-chen)", 8, "2017 周泓旭案／2019 國安法重罰 → 2025 府院外交部案定讞"),
-        ("基層里長與宮廟社團", "基層宮廟與里長", "var(--warn)", 16, "2009 媽祖週／2015 平潭村里長論壇 → 2025–2026 集中偵審定讞"),
-        ("政黨外圍與媒體選舉", "政黨外圍與媒體", "var(--info)", 12, "2012 媒體爭議／2019 買新聞揭露 → 2024–2026 假民調與紅媒案"),
-        ("關鍵科技與基礎設施", "關鍵科技與海纜", "var(--risk)", 5, "2021 挖角潮／2022 國安法核心技術／2023 馬祖斷纜 → 2025–2026 爆發"),
+        ("mil", "國軍現退役與軍情", "國軍現退役與軍情", "var(--pos)", 8, "2016 退將赴京 → 2024 退將首罰（另 2003 三戰貫穿全期）"),
+        ("gov", "府院國會與情治文官", "府院國會與情治", "var(--era-chen)", 7, "2019 國安法重罰 7 年修法 → 2026 府院外交部幕僚案定讞"),
+        ("civic", "基層里長與宮廟社團", "基層宮廟與里長", "var(--warn)", 16, "2009 媽祖週／2015 平潭村里長論壇 → 2025–2026 集中偵審定讞"),
+        ("media", "政黨外圍與媒體選舉", "政黨外圍與媒體", "var(--info)", 12, "2012 媒體爭議／2019 買新聞揭露 → 2024–2026 假民調與紅媒案"),
+        ("tech", "關鍵科技與基礎設施", "關鍵科技與海纜", "var(--risk)", 5, "2021 挖角潮／2022 國安法核心技術／2023 馬祖斷纜 → 2025–2026 爆發"),
     ]
 
     domain_latencies: list[dict[str, Any]] = []
     trad_lags: list[float] = []
     emerg_lags: list[float] = []
-    for dk, short, col, macro_lag, macro_span in dom_order:
+    for tkey, dk, short, col, macro_lag, macro_span in dom_order:
         vals: list[tuple[int, str]] = []
         for c, _, _, d, _ in annotated:
             if d != dk:
@@ -454,6 +460,7 @@ def build_precursor_lag_html(
         mx_val, mx_cid = max(vals) if vals else (0, "")
         domain_latencies.append(
             {
+                "track_key": tkey,
                 "domain": dk,
                 "short": short,
                 "color": col,
@@ -494,41 +501,8 @@ def build_precursor_lag_html(
 
     track_specs = [
         {
-            "title": "軌 1｜國軍現退役與退將滲透軌",
-            "lag_label": f"退將前導時差 ~{lag_mil} 年 · 個案潛伏中位 {lat_by_dom['國軍現退役與軍情']['median']:g} 年",
-            "lag_tone": "tone-pos",
-            "subtitle": "2003 三戰與 2006 軍情對峙奠基 → 2016 32 退將赴京催生退將條款 → 2024–2026 轉向現役小額放款與宮廟問事滲透",
-            "precursor": [
-                ("sig", "SIG-2003-001", "2003", "中共確立「三戰」方針", "戰略起點", "is-sig"),
-                ("sig", "SIG-2006-001", "2006", "軍情雙上校越境誘捕", "情報對峙", "is-sig"),
-                ("sig", "SIG-2016-002", "2016", "32 退將赴京聽習講話", "退將前導", "is-sig"),
-                ("sig", "SIG-2019-002", "2019", "國安法重罰7年+退將條款", "法制紅線", "is-law"),
-            ],
-            "divider": "退將處分＋現役滲透潮",
-            "judicial": [
-                ("case", "CASE-2024-005", "2024", "臧幼俠停俸首罰", "B 處分", "is-law", "→"),
-                ("case", "CASE-2026-009", "2026", "臥龍會放款吸收現役", "A2 審理", "is-a2", "→"),
-                ("case", "CASE-2026-007", "2026", "丁小琥媽祖網 6 軍人", "A1 定讞", "is-case", ""),
-            ],
-        },
-        {
-            "title": "軌 2｜府院國會與情治文官軌",
-            "lag_label": f"修法→定讞時差 ~{lag_gov} 年 · 個案潛伏中位 {lat_by_dom['府院國會與情治文官']['median']:g} 年",
-            "lag_tone": "tone-info",
-            "subtitle": "長潛伏高價值政治情蒐 → 2017 陸生周泓旭案促成 2019 國安法修法 → 2022–2026 跨黨派國會與府院幕僚接連定讞",
-            "precursor": [
-                ("sig", "SIG-2003-002", "2003", "孫榮華假依親情蒐警示", "早期情蒐", "is-sig"),
-                ("case", "CASE-2017-001", "2017", "陸生周泓旭外交滲透", "首案觸媒", "is-case"),
-                ("sig", "SIG-2019-002", "2019", "國安法擴大發展組織罪", "法制紅線", "is-law"),
-            ],
-            "divider": "跨黨派幕僚定讞",
-            "judicial": [
-                ("case", "CASE-2022-003", "2022", "跨藍綠國會助理 3 人", "A1 定讞", "is-case", "→"),
-                ("case", "CASE-2026-002", "2026", "行政院前科長胡鵬年", "A1 定讞", "is-case", "→"),
-                ("case", "CASE-2025-002", "2026", "府院外交部幕僚黃取榮", "A1 定讞", "is-case", ""),
-            ],
-        },
-        {
+            "key": "civic",
+            "tab_label": f"宮廟與里長 (~{lag_civic}年)",
             "title": "軌 3｜基層宮廟與村里長組織軌",
             "lag_label": f"前導→司法時差 ~{lag_civic} 年 · 個案潛伏中位 {lat_by_dom['基層里長與宮廟社團']['median']:g} 年",
             "lag_tone": "tone-warn",
@@ -548,6 +522,47 @@ def build_precursor_lag_html(
             ],
         },
         {
+            "key": "mil",
+            "tab_label": f"國軍與退將 (~{lag_mil}年)",
+            "title": "軌 1｜國軍現退役與退將滲透軌",
+            "lag_label": f"退將前導時差 ~{lag_mil} 年 · 個案潛伏中位 {lat_by_dom['國軍現退役與軍情']['median']:g} 年",
+            "lag_tone": "tone-pos",
+            "subtitle": "2003 三戰與 2006 軍情對峙奠基 → 2016 32 退將赴京催生退將條款 → 2024–2026 轉向現役小額放款與宮廟問事滲透",
+            "precursor": [
+                ("sig", "SIG-2003-001", "2003", "中共確立「三戰」方針", "戰略起點", "is-sig"),
+                ("sig", "SIG-2006-001", "2006", "軍情雙上校越境誘捕", "情報對峙", "is-sig"),
+                ("sig", "SIG-2016-002", "2016", "32 退將赴京聽習講話", "退將前導", "is-sig"),
+                ("sig", "SIG-2019-002", "2019", "國安法重罰7年+退將條款", "法制紅線", "is-law"),
+            ],
+            "divider": "退將處分＋現役滲透潮",
+            "judicial": [
+                ("case", "CASE-2024-005", "2024", "臧幼俠停俸首罰", "B 處分", "is-law", "→"),
+                ("case", "CASE-2026-009", "2026", "臥龍會放款吸收現役", "A2 審理", "is-a2", "→"),
+                ("case", "CASE-2026-007", "2026", "丁小琥媽祖網 6 軍人", "A1 定讞", "is-case", ""),
+            ],
+        },
+        {
+            "key": "gov",
+            "tab_label": f"府院與文官 (~{lag_gov}年)",
+            "title": "軌 2｜府院國會與情治文官軌",
+            "lag_label": f"修法→定讞時差 ~{lag_gov} 年 · 個案潛伏中位 {lat_by_dom['府院國會與情治文官']['median']:g} 年",
+            "lag_tone": "tone-info",
+            "subtitle": "長潛伏高價值政治情蒐 → 2017 陸生周泓旭案促成 2019 國安法修法 → 2022–2026 跨黨派國會與府院幕僚接連定讞",
+            "precursor": [
+                ("sig", "SIG-2003-002", "2003", "孫榮華假依親情蒐警示", "早期情蒐", "is-sig"),
+                ("case", "CASE-2017-001", "2017", "陸生周泓旭外交滲透", "首案觸媒", "is-case"),
+                ("sig", "SIG-2019-002", "2019", "國安法擴大發展組織罪", "法制紅線", "is-law"),
+            ],
+            "divider": "跨黨派幕僚定讞",
+            "judicial": [
+                ("case", "CASE-2022-003", "2022", "跨藍綠國會助理 3 人", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2026-002", "2026", "行政院前科長胡鵬年", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2025-002", "2026", "府院外交部幕僚黃取榮", "A1 定讞", "is-case", ""),
+            ],
+        },
+        {
+            "key": "media",
+            "tab_label": f"政黨與媒體 (~{lag_media}年)",
             "title": "軌 4｜政黨外圍與媒體認知作戰軌",
             "lag_label": f"前導→起訴時差 ~{lag_media} 年 · 個案潛伏中位 {lat_by_dom['政黨外圍與媒體選舉']['median']:g} 年",
             "lag_tone": "tone-info",
@@ -566,6 +581,8 @@ def build_precursor_lag_html(
             ],
         },
         {
+            "key": "tech",
+            "tab_label": f"科技與海纜 (~{lag_tech}年)",
             "title": "軌 5｜關鍵科技與海底電纜基建軌",
             "lag_label": f"前導→起訴時差 ~{lag_tech} 年 · 個案潛伏中位 {lat_by_dom['關鍵科技與基礎設施']['median']:g} 年",
             "lag_tone": "tone-risk",
@@ -628,6 +645,19 @@ def build_precursor_lag_html(
             f'<span class="lag-tag">{html.escape(badge)}</span></span>'
         )
 
+    tab_btns = [
+        f'<button type="button" class="lag-tab{" active" if tr["key"] == "civic" else ""}" '
+        f'data-lag-track-pick="{tr["key"]}">{html.escape(tr["tab_label"])}</button>'
+        for tr in track_specs
+    ]
+    tab_btns.append('<button type="button" class="lag-tab lag-tab-all" data-lag-track-pick="all">☰ 全部 5 軌</button>')
+    tabs_bar_html = (
+        '<div class="lag-tabs-wrap">'
+        '<span class="lag-tabs-hint">選擇領域軌跡（亦可直接點擊上方圖表任一列切換）：</span>'
+        f'<div class="lag-tabs" role="tablist" aria-label="五大領域前導軌跡切換">{"".join(tab_btns)}</div>'
+        '</div>'
+    )
+
     tracks_html: list[str] = []
     for tr in track_specs:
         pre_parts: list[str] = []
@@ -644,8 +674,9 @@ def build_precursor_lag_html(
             if sep:
                 jud_parts.append(f'<span class="lag-arrow" aria-hidden="true">{html.escape(sep)}</span>')
 
+        is_act = " active" if tr["key"] == "civic" else ""
         tracks_html.append(
-            '<div class="lag-track">'
+            f'<div class="lag-track{is_act}" data-lag-track="{tr["key"]}">'
             '<div class="lag-head">'
             f'<div class="lag-title"><strong>{html.escape(tr["title"])}</strong>'
             f'<span class="pill-badge {tr["lag_tone"]} mini-badge">{html.escape(tr["lag_label"])}</span></div>'
@@ -677,13 +708,13 @@ def build_precursor_lag_html(
     }
     chart_wrap = (
         '<div class="latency-chart-box">'
-        '<div class="latency-chart-head"><strong>實證對照圖：五大領域「宏觀前導時差」vs「個案潛伏期中位數與四分位距（IQR）」</strong>'
+        '<div class="latency-chart-head"><strong>實證對照圖：五大領域「宏觀前導時差」vs「個案潛伏期 IQR」（點擊任一列切換下方軌跡）</strong>'
         f'<span class="mono-sm">Mann-Whitney U（軍政 n={mwu["n1"]} vs 社團／媒體／科技 n={mwu["n2"]}）：U={mwu["u"]}，z={mwu["z"]}，p {p_disp}</span></div>'
         f'<div class="flow-scroll">{latency_svg_html}</div>'
-        '<div class="mob-scroll-cue">← 左右滑動檢視完整五大領域時差對照圖 →</div>'
+        '<div class="mob-scroll-cue">← 左右滑動檢視並點擊領域列切換軌跡 →</div>'
         '</div>'
     )
-    return kpi_html + chart_wrap + '<div class="lag-tracks">' + "".join(tracks_html) + "</div>" + lag_explain_html, stats
+    return kpi_html + chart_wrap + tabs_bar_html + '<div class="lag-tracks" id="lag-tracks-box">' + "".join(tracks_html) + "</div>" + lag_explain_html, stats
 
 
 def compute_osint_model(

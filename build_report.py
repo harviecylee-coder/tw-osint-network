@@ -1,5 +1,5 @@
 """
-TW-OSINT 2000–2026 整合式情報看板 v8.0（以人為本的調查新聞視覺化與多維互動系統）
+TW-OSINT 2000–2026 整合式情報看板 v8.1（以人為本的調查新聞視覺化與多維互動系統）
 自動讀取 data/ 下的 CSV 與 pending_review.jsonl，產出：
   - taiwan_osint_report_v5.html（相容舊檔名）
   - index.html（供 GitHub Pages 直接使用）
@@ -1155,7 +1155,7 @@ def main() -> None:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 系統化情報模型看板 v8.0</title>
+<title>TW-OSINT 2000–2026 系統化情報模型看板 v8.1</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -1777,7 +1777,7 @@ def main() -> None:
   }}
   .csv-btns{{display:flex;flex-wrap:wrap;gap:6px;}}
 
-  /* ---- v8.0 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
+  /* ---- v8.1 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
   .flow-scroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
   .flow-svg{{width:100%;height:auto;display:block;}}
   @media(max-width:720px){{.flow-scroll .flow-svg{{min-width:700px;}}}}
@@ -1812,7 +1812,7 @@ def main() -> None:
   .de-chip:hover{{border-color:var(--ink);color:var(--ink);background:var(--tint);}}
   .de-chip strong{{color:var(--ink);font-family:var(--font-mono);}}
 
-  /* ---- v8.0 Precursor-to-Prosecution Lag Model ---- */
+  /* ---- v8.1 Precursor-to-Prosecution Lag Model ---- */
   .lag-kpi-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;}}
   @media(min-width:760px){{.lag-kpi-grid{{grid-template-columns:repeat(4,minmax(0,1fr));}}}}
   .lag-kpi{{
@@ -1874,7 +1874,7 @@ def main() -> None:
   }}
   .inline-sig-link:hover{{text-decoration:underline;}}
 
-  /* ---- v8.0 Unified System Architecture Blueprint, Section Navigator & Latency SVG ---- */
+  /* ---- v8.1 Unified System Architecture Blueprint, Section Navigator & Latency SVG ---- */
   .card[id]{{scroll-margin-top:114px;}}
   .arch-map{{
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px;
@@ -1897,22 +1897,58 @@ def main() -> None:
   .arch-ttl{{font-size:13px;font-weight:800;color:var(--ink);line-height:1.3;}}
   .arch-meta{{font-size:11.2px;color:var(--muted);line-height:1.38;}}
 
-  .sec-nav{{
-    display:flex;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:6px;
-    margin-bottom:14px;padding:6px 8px;border-radius:10px;
-    background:var(--surface);border:1px solid var(--line);scrollbar-width:none;
+  /* ---- v8.1 Human-Centered Insight Sub-Views & Interactive Single-Track Focus ---- */
+  .ins-dock{{
+    display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+    margin-bottom:14px;padding:6px 8px;border-radius:11px;
+    background:var(--surface);border:1px solid var(--line);
   }}
-  .sec-nav::-webkit-scrollbar{{display:none;}}
-  .sec-pill{{
-    flex:0 0 auto;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);
-    font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:999px;cursor:pointer;
-    transition:all 0.12s;white-space:nowrap;
+  .ins-tabs{{
+    display:flex;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:5px;
+    scrollbar-width:none;min-width:0;flex:1 1 auto;
   }}
-  .sec-pill:hover{{border-color:var(--ink);color:var(--ink);background:var(--tint);}}
+  .ins-tabs::-webkit-scrollbar{{display:none;}}
+  .ins-tab{{
+    flex:0 0 auto;border:1px solid transparent;background:transparent;color:var(--muted);
+    font-size:12.5px;font-weight:700;padding:7px 12px;border-radius:8px;cursor:pointer;
+    transition:all 0.14s ease;white-space:nowrap;display:inline-flex;align-items:center;gap:5px;
+  }}
+  .ins-tab:hover{{color:var(--ink);background:var(--tint);}}
+  .ins-tab.active{{
+    background:var(--ink);color:var(--bg);border-color:var(--ink);
+    box-shadow:0 1px 4px rgba(0,0,0,0.12);
+  }}
+  .ins-tab-all{{
+    flex:0 0 auto;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--muted);
+    font-size:11.5px;font-weight:700;padding:6px 10px;border-radius:8px;cursor:pointer;
+    transition:all 0.14s ease;white-space:nowrap;
+  }}
+  .ins-tab-all:hover{{border-color:var(--ink);color:var(--ink);}}
+  .ins-tab-all.active{{background:var(--info-bg);color:var(--info);border-color:var(--info);}}
+
+  .ins-view{{display:none;}}
+  .ins-view.active{{display:block;animation:insFade 0.18s ease;}}
+  #panel-insight.show-all-views .ins-view{{display:block;}}
+  #panel-insight.show-all-views .chap-foot{{display:none;}}
+  @keyframes insFade{{from{{opacity:0;transform:translateY(3px);}}to{{opacity:1;transform:translateY(0);}}}}
+
+  .chap-foot{{
+    display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+    margin-top:4px;margin-bottom:8px;padding:10px 14px;border-radius:10px;
+    background:var(--surface);border:1px solid var(--line);
+  }}
+  .chap-btn{{
+    border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);
+    font-size:12.5px;font-weight:700;padding:7px 13px;border-radius:8px;cursor:pointer;
+    transition:all 0.13s ease;display:inline-flex;align-items:center;gap:6px;
+  }}
+  .chap-btn:hover{{border-color:var(--ink);background:var(--tint);}}
+  .chap-btn.is-next{{background:var(--ink);color:var(--bg);border-color:var(--ink);margin-left:auto;}}
+  .chap-btn.is-next:hover{{opacity:0.9;}}
 
   .latency-chart-box{{
     background:var(--surface-2);border:1px solid var(--line);border-radius:10px;
-    padding:12px 14px;margin-bottom:14px;min-width:0;
+    padding:12px 14px;margin-bottom:12px;min-width:0;
   }}
   .latency-chart-head{{
     display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;
@@ -1920,6 +1956,27 @@ def main() -> None:
   }}
   .latency-svg{{width:100%;height:auto;display:block;}}
   @media(max-width:720px){{.flow-scroll .latency-svg{{min-width:680px;}}}}
+  .lat-row{{cursor:pointer;}}
+  .lat-row:hover .lat-row-bg{{opacity:0.85 !important;stroke:var(--line-strong);stroke-width:1;}}
+  .lat-row.active .lat-row-bg{{opacity:0.92 !important;stroke:var(--warn);stroke-width:1.4;}}
+
+  .lag-tabs-wrap{{margin-bottom:10px;}}
+  .lag-tabs-hint{{display:block;font-size:11.2px;color:var(--muted);margin-bottom:6px;}}
+  .lag-tabs{{
+    display:flex;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:6px;
+    scrollbar-width:none;padding-bottom:2px;
+  }}
+  .lag-tabs::-webkit-scrollbar{{display:none;}}
+  .lag-tab{{
+    flex:0 0 auto;border:1px solid var(--line-strong);background:var(--surface);color:var(--muted);
+    font-size:11.8px;font-weight:700;padding:5px 11px;border-radius:999px;cursor:pointer;
+    transition:all 0.13s ease;white-space:nowrap;
+  }}
+  .lag-tab:hover{{border-color:var(--ink);color:var(--ink);}}
+  .lag-tab.active{{background:var(--ink);color:var(--bg);border-color:var(--ink);}}
+  .lag-tracks .lag-track{{display:none;}}
+  .lag-tracks .lag-track.active{{display:block;animation:insFade 0.16s ease;}}
+  .lag-tracks.show-all .lag-track{{display:block;}}
 
   .audit{{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
 </style>
@@ -1928,7 +1985,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v8.0 系統模型 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v8.1 系統模型 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -1991,20 +2048,20 @@ def main() -> None:
       </button>
     </div>
 
-    <!-- Unified 4-Layer System Architecture Blueprint (v8.0) -->
+    <!-- Unified 4-Layer System Architecture Blueprint (v8.1) -->
     <div class="arch-map" aria-label="TW-OSINT 系統四層分析架構導覽">
       <button type="button" class="arch-step is-l1" data-jump-anchor="overview:layer-1-flow">
         <div class="arch-top"><span class="arch-tag">LAYER 1 · 流向守恆</span><span class="arch-go">檢視 ›</span></div>
         <div class="arch-ttl">端對端滲透流向架構</div>
         <div class="arch-meta">{total_cases} 案 · 境外來源 → 手法 → 五大部門 → 司法層級</div>
       </button>
-      <button type="button" class="arch-step is-l2" data-jump-anchor="insight:layer-2-party">
-        <div class="arch-top"><span class="arch-tag">LAYER 2 · 政黨中立</span><span class="arch-go">跳轉 ›</span></div>
+      <button type="button" class="arch-step is-l2" data-jump-ins="party">
+        <div class="arch-top"><span class="arch-tag">LAYER 2 · 政黨中立</span><span class="arch-go">進入章節 ›</span></div>
         <div class="arch-ttl">政黨與組織暴露矩陣</div>
         <div class="arch-meta">組織核心涉案 vs 藍綠白個別節點 · 反生態謬誤防線</div>
       </button>
-      <button type="button" class="arch-step is-l3" data-jump-anchor="insight:precursor-lag-card">
-        <div class="arch-top"><span class="arch-tag">LAYER 3 · 五軌時差</span><span class="arch-go">跳轉 ›</span></div>
+      <button type="button" class="arch-step is-l3" data-jump-ins="lag">
+        <div class="arch-top"><span class="arch-tag">LAYER 3 · 五軌時差</span><span class="arch-go">進入章節 ›</span></div>
         <div class="arch-ttl">前導訊號與潛伏關聯</div>
         <div class="arch-meta">5 領域 {total_signals} 訊號 · 軍政 5年 vs 新興 2年（p{model_mwu_p_disp}）</div>
       </button>
@@ -2114,12 +2171,12 @@ def main() -> None:
     </div>
   </section>
 
-  <!-- TAB 2: INSIGHTS & STRATEGIC ASSESSMENT -->
+  <!-- TAB 2: INSIGHTS & STRATEGIC ASSESSMENT (v8.1 Focused 4-Chapter Sub-Views) -->
   <section id="panel-insight" class="panel" role="tabpanel">
     <div class="ep-filter-bar">
       <div>
-        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">雙軌自動洞見、演化鏈與戰略推估</h2>
-        <div class="sub-line">每段判斷均依證據強度分層標記；規則引擎隨數據即時重算，AI 簡報隨主庫異動自動重推並獨立區隔。</div>
+        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">系統模型洞見與戰略推估</h2>
+        <div class="sub-line">依分析維度拆分為 4 個聚焦章節（免無止盡下滑）；亦可點擊右側切換「全頁閱讀」或篩選證據強度層級。</div>
       </div>
       <div class="pill-scroll" style="flex:0 1 auto;" role="group" aria-label="知識論證據層級篩選">
         <button type="button" class="pill ep-pill active" data-ep-filter="all">全部層級</button>
@@ -2129,185 +2186,221 @@ def main() -> None:
       </div>
     </div>
 
-    <nav class="sec-nav" aria-label="模型洞見分層快跳">
-      <button type="button" class="sec-pill" data-jump-anchor="insight:sec-ai">✦ AI 動態簡報</button>
-      <button type="button" class="sec-pill" data-jump-anchor="insight:layer-2-party">L2 政黨暴露矩陣</button>
-      <button type="button" class="sec-pill" data-jump-anchor="insight:layer-3-domain">L3 五領域位移</button>
-      <button type="button" class="sec-pill" data-jump-anchor="insight:precursor-lag-card">L3B 五軌前導與潛伏</button>
-      <button type="button" class="sec-pill" data-jump-anchor="insight:sec-chains">6 條實體演化鏈</button>
-      <button type="button" class="sec-pill" data-jump-anchor="insight:sec-strategy">戰略推估與 Fisher</button>
-    </nav>
-
-    <div id="sec-ai" style="scroll-margin-top:114px;">{dual_auto_insight_card_html}</div>
-
-    <!-- Layer 2: Non-Partisan Party & Organizational Exposure Model -->
-    <div class="card" id="layer-2-party" data-ep-group="fact">
-      <div class="card-head">
-        <div>
-          <div class="c-title">政黨與組織暴露度中立量化模型（區分組織核心 vs 個別成員暴露）</div>
-          <div class="c-sub">點擊任一列 → 1:1 稽核該類別所有案件（含審理中與無罪對照）</div>
-        </div>
-        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 2 層</span>
+    <div class="ins-dock">
+      <div class="ins-tabs" role="tablist" aria-label="模型洞見四大聚焦章節">
+        <button type="button" class="ins-tab active" role="tab" aria-selected="true" data-ins-view="brief">✦ 情勢簡報與戰略</button>
+        <button type="button" class="ins-tab" role="tab" aria-selected="false" data-ins-view="party">L2 政黨暴露與位移</button>
+        <button type="button" class="ins-tab" role="tab" aria-selected="false" data-ins-view="lag">L3 五軌前導時差</button>
+        <button type="button" class="ins-tab" role="tab" aria-selected="false" data-ins-view="evidence">L4 演化鏈與統計檢定</button>
       </div>
-      <div class="model-split">
-        <div>
+      <button type="button" class="ins-tab-all" data-ins-view="all" title="展開全部 4 章以長文閱讀或列印">☰ 全頁模式</button>
+    </div>
+
+    <!-- CHAPTER 1: AI BRIEFING & STRATEGIC ASSESSMENT -->
+    <div class="ins-view active" data-ins-panel="brief">
+      <div id="sec-ai" style="scroll-margin-top:114px;">{dual_auto_insight_card_html}</div>
+
+      <!-- Structured Strategic Assessment -->
+      <div class="card" id="sec-strategy">
+        <div class="card-head">
+          <div class="c-title">中共對台滲透與灰色地帶戰略推估（2000–2026 演化 → 2027–2028 觀測）</div>
+          <div class="c-sub">點擊實證指標膠囊 → 1:1 案件清單</div>
+        </div>
+
+        <div class="evo-grid" data-ep-group="fact">
+          <div class="evo-stage era-chen">
+            <div class="evo-yr">PHASE 0 · 2000–2008（陳 n={len(chen_cases)}；另 {chen_origin_cross} 案陳時期始發跨期）</div>
+            <div class="evo-title">軍事情治傳統諜報＋制度化統戰佈局期</div>
+            <div class="evo-desc">標的集中於海軍艦艇、軍情局情報員名單、中科院飛彈、電展室破譯與對美軍購機密（情報蒐集 {chen_intel}/{len(chen_cases)} 案）；同期 2003 三戰、2005 反分裂國家法與國共論壇、2007 台企聯成立，鋪設後續統戰平台。</div>
+          </div>
+          <div class="evo-stage era-ma">
+            <div class="evo-yr">PHASE 1 · 2008–2016（馬 n={len(ma_only_grp)}；跨時期 {era_counts["跨時期"]}）</div>
+            <div class="evo-title">高階軍情單點滲透期</div>
+            <div class="evo-desc">延續陳時期始發之長潛伏案於此期集中定讞，並以退役將校、軍情局與台商人脈為核心（高門檻、長潛伏）；公開案中社團滲透與介選金流均為 0 案。</div>
+          </div>
+          <div class="evo-stage era-tsai">
+            <div class="evo-yr">PHASE 2 · 2016–2024（蔡結案 n={era_counts["2016-2024_蔡時期"]}；16–23 始發高峰）</div>
+            <div class="evo-title">統戰外圍與法制反制期</div>
+            <div class="evo-desc">滲透外溢至政黨、同鄉／婦聯與基層旅遊；2019/06 國安五法修法（重判 7 年以上）與 2020/01 反滲透法施行後執法工具成形。</div>
+          </div>
+          <div class="evo-stage era-lai">
+            <div class="evo-yr">PHASE 3 · 2024–2026（賴節點 n={len(lai_cases)}｜{lai_pre2024_start} 案 16–23 始發）</div>
+            <div class="evo-title">基層債務圍獵、認知前置與餘波揭露期</div>
+            <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於此期偵審；同期新發 {lai_post2024_start} 案轉向現役士官兵債務吸收、投降心戰拍片與加密貨幣。</div>
+          </div>
+        </div>
+
+        <div class="strat-pills" data-ep-group="fact">
+          <button type="button" class="metric-chip" data-drill-group="active_mil">現役軍士官 <strong>{active_mil_cnt} 案</strong> ↗</button>
+          <button type="button" class="metric-chip" data-drill-group="debt">債務／放款誘吸 <strong>{debt_cnt} 案</strong> ↗</button>
+          <button type="button" class="metric-chip" data-drill-group="surrender">投降／心戰拍片 <strong>{surrender_cnt} 案</strong> ↗</button>
+          <button type="button" class="metric-chip" data-drill-group="temple_village">宮廟／里長脈絡 <strong>{temple_village_cnt} 案</strong> ↗</button>
+          <button type="button" class="metric-chip" data-drill-group="underground">地下匯兌 <strong>{underground_cnt} 案</strong> ↗</button>
+          <button type="button" class="metric-chip" data-drill-group="crypto">虛擬貨幣 <strong>{crypto_cnt} 案</strong> ↗</button>
+          <button type="button" class="metric-chip" data-drill-group="media_cog">媒體認知 <strong>{media_cog_cnt} 案</strong> ↗</button>
+          <button type="button" class="metric-chip" data-drill-group="flow_d_tech">核心技術／海纜 <strong>{model_counts["tech_infra"]} 案</strong> ↗</button>
+        </div>
+
+        <div class="pillar-grid">
+          <div class="pillar-card" data-ep-group="infer">
+            <span class="ep-tag ep-infer">◐ 推論一｜軍事降維與心戰前置</span>
+            <h4>從「獵捕高階將領」轉向「基層債務圍獵＋心戰素材預錄」</h4>
+            <p>鎖定財務吃緊現役士官兵（李慧馨案、臥龍會案、憲兵211營案），反覆要求著軍服持五星旗拍投降片；推估目的在累積<strong>危機期間瓦解軍民士氣的認知作戰素材</strong>並測試基地周邊內應節點。</p>
+          </div>
+          <div class="pillar-card" data-ep-group="infer">
+            <span class="ep-tag ep-infer">◐ 推論二｜全社會代理人與法律邊界戰</span>
+            <h4>以「正常交流」掩護基層滲透，善用民主司法高舉證門檻</h4>
+            <p>透過台商、協會、政黨外圍與宮廟／里長落地招待鋪設低成本節點。法務部統計反滲透法起訴 127 人中 5 人定罪確定（3.94%，含審理中右截斷），配合本庫 <strong>{a3} 案無罪／不起訴確定</strong>，顯示灰色地帶交流具高度舉證抗性。</p>
+          </div>
+          <div class="pillar-card" data-ep-group="infer">
+            <span class="ep-tag ep-infer">◐ 推論三｜金流斷點與反偵查迭代</span>
+            <h4>現金交款 → 地下匯兌 → 虛擬貨幣／互助標會</h4>
+            <p>資金鏈從現金與旅行社，演化為大額地下匯兌（丁小琥逾 1112 萬、張孟崇 7400 萬）、加密貨幣給付（桃園士官案、馬治薇泰達幣案、海巡下士案）乃至「標會」掩護，顯示資金管道持續針對檢調追查進行反偵查微調。</p>
+          </div>
+          <div class="pillar-card" data-ep-group="hyp">
+            <span class="ep-tag ep-hyp">◇ 2027–2028 四大推估與反證界線</span>
+            <h4>選舉認知戰升級・海巡與半導體外溢・微型化吸收</h4>
+            <p>① 隨 2028 大選逼近，介選可能轉向「在地主播／網紅／電台白手套＋假民調＋AI 內容」；② 海巡、資通電及半導體供應鏈成新目標；③ 債務／加密貨幣呈小額高頻化；④ 全庫仍有 <strong>{a2} 案審理中</strong>，須嚴守無罪推定，不可將正常民間交流一概視為滲透。</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="chap-foot">
+        <span class="mono-sm">第 1 / 4 章 · 情勢簡報與戰略推估</span>
+        <button type="button" class="chap-btn is-next" data-ins-view="party">下一章：L2 政黨暴露與領域位移 ›</button>
+      </div>
+    </div>
+
+    <!-- CHAPTER 2: LAYER 2 PARTY EXPOSURE + LAYER 3 DOMAIN SHIFT -->
+    <div class="ins-view" data-ins-panel="party">
+      <!-- Layer 2: Non-Partisan Party & Organizational Exposure Model -->
+      <div class="card" id="layer-2-party" data-ep-group="fact">
+        <div class="card-head">
+          <div>
+            <div class="c-title">政黨與組織暴露度中立量化模型（區分組織核心 vs 個別成員暴露）</div>
+            <div class="c-sub">點擊任一列 → 1:1 稽核該類別所有案件（含審理中與無罪對照）</div>
+          </div>
+          <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 2 層</span>
+        </div>
+        <div class="model-split">
+          <div>
+            <div class="table-scroll">
+              <table class="ledger party-tbl" style="font-size:12.5px;">
+                <thead>
+                  <tr>
+                    <th>政黨／組織類別與涉案節點層級</th>
+                    <th class="num">合計</th>
+                    <th class="num">定讞 A1</th>
+                    <th class="num">審理 A2</th>
+                    <th class="num">無罪 A3</th>
+                    <th class="num">處分 B</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {model_party_rows}
+                </tbody>
+              </table>
+            </div>
+            <div class="mob-scroll-cue">← 左右滑動檢視完整司法層級分布 →</div>
+            <div class="c-note">註：<code>CASE-2022-003</code>（前國會助理林雍達曾歷任跨藍綠立委辦公室）於藍／綠個人節點中均透明列出；基層村里長群已排除重複計入特定政黨列之案件。</div>
+          </div>
+          <div class="guardrail-box">
+            <span class="ep-tag ep-infer">◐ 方法論防線</span>
+            <h4>為何不能據此推論主流政黨「成為代理人／賣台」？</h4>
+            <ul class="guardrail-list">
+              <li><strong>① 跨藍、綠、白皆有暴露：</strong>實證庫顯示執政黨幕僚（總統府／外交部／立院助理）與在野黨候選人／黨代表同為滲透目標，反映的是<strong>權力、機密與選票節點導向</strong>，而非單一陣營獨有現象。</li>
+              <li><strong>② 個人違法 ≠ 政黨中央代理：</strong>司法認定「組織性代理」須具黨中央指揮鏈、財務依附或組織綱領受控等實證（如統促黨解散案仍待憲法法庭裁判）；將個別黨員或候選人涉案推論為整個政黨賣台，屬於<strong>生態謬誤</strong>。</li>
+              <li><strong>③ 嚴守無罪推定與右截斷：</strong>表內多位主流政黨個人節點（如徐春鶯、周曉芸、翁語含、盛礎纓、高金素梅）仍屬 <strong>A2 審理中</strong>，且同庫亦收錄 <strong>A3 無罪／不起訴確定</strong>案例（如王炳忠等 5 人、何建華、多起里長案）。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <!-- Layer 3: 5 Target Domains × 5 Eras Structural Shift Matrix -->
+      <div class="card" id="layer-3-domain" data-ep-group="fact">
+        <div class="card-head">
+          <div>
+            <div class="c-title">五大目標領域 × 五時期結構位移模型（2000–2026）</div>
+            <div class="c-sub">軍事單軸 → 政黨社團外溢 → 科技與海纜混合戰 · 點擊色塊或標籤下鑽</div>
+          </div>
+          <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3 層</span>
+        </div>
+        <div class="de-list">{model_domain_shift}</div>
+        <div class="c-note">結構判讀：陳時期（100% 集中軍情／國軍／府院）與馬時期以傳統軍情為主；蔡時期擴散至國會與社團；賴時期已全面外溢至基層宮廟里長、政黨選舉，並首度出現<strong>半導體核心關鍵技術竊密</strong>（含丁小琥共諜網衍生之台積電「藍海計畫」案）與<strong>權宜輪拖斷海纜</strong>定罪案。</div>
+      </div>
+
+      <div class="chap-foot">
+        <button type="button" class="chap-btn" data-ins-view="brief">‹ 上一章：情勢簡報</button>
+        <span class="mono-sm">第 2 / 4 章</span>
+        <button type="button" class="chap-btn is-next" data-ins-view="lag">下一章：L3 五軌前導時差 ›</button>
+      </div>
+    </div>
+
+    <!-- CHAPTER 3: LAYER 3B 5-TRACK PRECURSOR LAG & LATENCY MODEL -->
+    <div class="ins-view" data-ins-panel="lag">
+      <!-- Layer 3B: 5-Domain Unified Precursor-to-Prosecution Lag & Latency Model (v8.1) -->
+      <div class="card" id="precursor-lag-card" data-ep-group="fact">
+        <div class="card-head">
+          <div>
+            <div class="c-title">五大領域全景：前導統戰訊號 → 司法案爆發時差與潛伏關聯模型（2003–2026）</div>
+            <div class="c-sub">點擊對照圖任一列或下方軌跡標籤即時切換單軌聚焦 · 虛線＝前導訊號（跳訊號庫）· 實線＝司法案（開抽屜）</div>
+          </div>
+          <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3B 層｜五軌時差</span>
+        </div>
+        {model_precursor_lag}
+      </div>
+
+      <div class="chap-foot">
+        <button type="button" class="chap-btn" data-ins-view="party">‹ 上一章：政黨與位移</button>
+        <span class="mono-sm">第 3 / 4 章</span>
+        <button type="button" class="chap-btn is-next" data-ins-view="evidence">下一章：L4 演化鏈與統計檢定 ›</button>
+      </div>
+    </div>
+
+    <!-- CHAPTER 4: ENTITY CHAINS + FISHER STATISTICS & COMPETING HYPOTHESES -->
+    <div class="ins-view" data-ins-panel="evidence">
+      <div class="card" id="sec-chains">
+        <div class="card-head">
+          <div class="c-title">6 條跨時期關鍵實體演化鏈</div>
+          <div class="c-sub">點擊任一節點 → 直接開啟案件詳情或爭議訊號</div>
+        </div>
+        {chains_html}
+        <div class="c-note">箭頭 <code>→</code> 表時序延續、<code>⇢</code> 表延伸未定讞爭議訊號、<code>↔</code> 表同案系有罪／無罪舉證門檻對照。</div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-head">
+            <div class="c-title">量化統計與 Fisher 敏感度檢定</div>
+            <div class="c-sub">陳＋馬 vs 2016後始發</div>
+          </div>
+          <div class="insight-strip" style="margin-bottom:10px;font-size:12.5px;">
+            <span class="ep-tag ep-fact">● 中位數</span>潛伏＋審理跨距中位數 <strong>{med_lag} 年</strong>（IQR {lag_q1:.1f}–{lag_q3:.1f}）；A1 實判徒刑中位數 <strong>{sent_med} 年</strong>（IQR {sent_q1:.2f}–{sent_q3:.2f}，已排除緩刑，含 {life_cnt} 案無期）。
+          </div>
           <div class="table-scroll">
-            <table class="ledger party-tbl" style="font-size:12.5px;">
-              <thead>
-                <tr>
-                  <th>政黨／組織類別與涉案節點層級</th>
-                  <th class="num">合計</th>
-                  <th class="num">定讞 A1</th>
-                  <th class="num">審理 A2</th>
-                  <th class="num">無罪 A3</th>
-                  <th class="num">處分 B</th>
-                </tr>
-              </thead>
-              <tbody>
-                {model_party_rows}
-              </tbody>
+            <table class="ledger fisher-tbl" style="font-size:12px;">
+              <thead><tr><th>檢定項目</th><th class="num">全案<span class="sub-th">{len(ma_grp)}→{len(post_grp)}</span></th><th class="num">剔除A3<span class="sub-th">{len(ma_no_a3)}→{len(post_no_a3)}</span></th></tr></thead>
+              <tbody>{fisher_table_html}</tbody>
             </table>
           </div>
-          <div class="mob-scroll-cue">← 左右滑動檢視完整司法層級分布 →</div>
-          <div class="c-note">註：<code>CASE-2022-003</code>（前國會助理林雍達曾歷任跨藍綠立委辦公室）於藍／綠個人節點中均透明列出；基層村里長群已排除重複計入特定政黨列之案件。</div>
+          <div class="c-note">註：排除跨時期 {era_counts["跨時期"]} 案以防汙染對照組。<code>*反滲透法</code> 於 2020/01 施行，陳＋馬時期為結構性零（僅反映新法啟用）。雙尾檢定屬探索性證據。</div>
         </div>
-        <div class="guardrail-box">
-          <span class="ep-tag ep-infer">◐ 方法論防線</span>
-          <h4>為何不能據此推論主流政黨「成為代理人／賣台」？</h4>
-          <ul class="guardrail-list">
-            <li><strong>① 跨藍、綠、白皆有暴露：</strong>實證庫顯示執政黨幕僚（總統府／外交部／立院助理）與在野黨候選人／黨代表同為滲透目標，反映的是<strong>權力、機密與選票節點導向</strong>，而非單一陣營獨有現象。</li>
-            <li><strong>② 個人違法 ≠ 政黨中央代理：</strong>司法認定「組織性代理」須具黨中央指揮鏈、財務依附或組織綱領受控等實證（如統促黨解散案仍待憲法法庭裁判）；將個別黨員或候選人涉案推論為整個政黨賣台，屬於<strong>生態謬誤</strong>。</li>
-            <li><strong>③ 嚴守無罪推定與右截斷：</strong>表內多位主流政黨個人節點（如徐春鶯、周曉芸、翁語含、盛礎纓、高金素梅）仍屬 <strong>A2 審理中</strong>，且同庫亦收錄 <strong>A3 無罪／不起訴確定</strong>案例（如王炳忠等 5 人、何建華、多起里長案）。</li>
-          </ul>
-        </div>
-      </div>
-    </div>
 
-    <!-- Layer 3: 5 Target Domains × 5 Eras Structural Shift Matrix -->
-    <div class="card" id="layer-3-domain" data-ep-group="fact">
-      <div class="card-head">
-        <div>
-          <div class="c-title">五大目標領域 × 五時期結構位移模型（2000–2026）</div>
-          <div class="c-sub">軍事單軸 → 政黨社團外溢 → 科技與海纜混合戰 · 點擊色塊或標籤下鑽</div>
-        </div>
-        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3 層</span>
-      </div>
-      <div class="de-list">{model_domain_shift}</div>
-      <div class="c-note">結構判讀：陳時期（100% 集中軍情／國軍／府院）與馬時期以傳統軍情為主；蔡時期擴散至國會與社團；賴時期已全面外溢至基層宮廟里長、政黨選舉，並首度出現<strong>半導體核心關鍵技術竊密</strong>（含丁小琥共諜網衍生之台積電「藍海計畫」案）與<strong>權宜輪拖斷海纜</strong>定罪案。</div>
-    </div>
-
-    <!-- Layer 3B: 5-Domain Unified Precursor-to-Prosecution Lag & Latency Model (v8.0) -->
-    <div class="card" id="precursor-lag-card" data-ep-group="fact">
-      <div class="card-head">
-        <div>
-          <div class="c-title">五大領域全景：前導統戰訊號 → 司法案爆發時差與潛伏關聯模型（2003–2026）</div>
-          <div class="c-sub">全庫 5 軌系統關聯 · 含個案潛伏期無母數檢定（Mann-Whitney U）· 虛線＝前導訊號（跳訊號庫）· 實線＝司法案（開抽屜）</div>
-        </div>
-        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3B 層｜五軌時差</span>
-      </div>
-      {model_precursor_lag}
-    </div>
-
-    <div class="card" id="sec-chains">
-      <div class="card-head">
-        <div class="c-title">6 條跨時期關鍵實體演化鏈</div>
-        <div class="c-sub">點擊任一節點 → 直接開啟案件詳情或爭議訊號</div>
-      </div>
-      {chains_html}
-      <div class="c-note">箭頭 <code>→</code> 表時序延續、<code>⇢</code> 表延伸未定讞爭議訊號、<code>↔</code> 表同案系有罪／無罪舉證門檻對照。</div>
-    </div>
-
-    <!-- Structured Strategic Assessment -->
-    <div class="card" id="sec-strategy">
-      <div class="card-head">
-        <div class="c-title">中共對台滲透與灰色地帶戰略推估（2000–2026 演化 → 2027–2028 觀測）</div>
-        <div class="c-sub">點擊實證指標膠囊 → 1:1 案件清單</div>
-      </div>
-
-      <div class="evo-grid" data-ep-group="fact">
-        <div class="evo-stage era-chen">
-          <div class="evo-yr">PHASE 0 · 2000–2008（陳 n={len(chen_cases)}；另 {chen_origin_cross} 案陳時期始發跨期）</div>
-          <div class="evo-title">軍事情治傳統諜報＋制度化統戰佈局期</div>
-          <div class="evo-desc">標的集中於海軍艦艇、軍情局情報員名單、中科院飛彈、電展室破譯與對美軍購機密（情報蒐集 {chen_intel}/{len(chen_cases)} 案）；同期 2003 三戰、2005 反分裂國家法與國共論壇、2007 台企聯成立，鋪設後續統戰平台。</div>
-        </div>
-        <div class="evo-stage era-ma">
-          <div class="evo-yr">PHASE 1 · 2008–2016（馬 n={len(ma_only_grp)}；跨時期 {era_counts["跨時期"]}）</div>
-          <div class="evo-title">高階軍情單點滲透期</div>
-          <div class="evo-desc">延續陳時期始發之長潛伏案於此期集中定讞，並以退役將校、軍情局與台商人脈為核心（高門檻、長潛伏）；公開案中社團滲透與介選金流均為 0 案。</div>
-        </div>
-        <div class="evo-stage era-tsai">
-          <div class="evo-yr">PHASE 2 · 2016–2024（蔡結案 n={era_counts["2016-2024_蔡時期"]}；16–23 始發高峰）</div>
-          <div class="evo-title">統戰外圍與法制反制期</div>
-          <div class="evo-desc">滲透外溢至政黨、同鄉／婦聯與基層旅遊；2019/06 國安五法修法（重判 7 年以上）與 2020/01 反滲透法施行後執法工具成形。</div>
-        </div>
-        <div class="evo-stage era-lai">
-          <div class="evo-yr">PHASE 3 · 2024–2026（賴節點 n={len(lai_cases)}｜{lai_pre2024_start} 案 16–23 始發）</div>
-          <div class="evo-title">基層債務圍獵、認知前置與餘波揭露期</div>
-          <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於此期偵審；同期新發 {lai_post2024_start} 案轉向現役士官兵債務吸收、投降心戰拍片與加密貨幣。</div>
+        <div class="card">
+          <div class="c-title" style="margin-bottom:10px;">核心分析洞察與競爭假說檢核</div>
+          <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>陳時期為長潛伏源頭：</strong>{chen_origin_total} 案始發於 2000–2007 年（陳時期結案 {len(chen_cases)} 案＋跨期 {chen_origin_cross} 案），情報蒐集占陳時期 {chen_intel}/{len(chen_cases)} 案，多於馬時期才偵破定讞，顯示「始發」與「揭露」間存在跨政權時差。</div>
+          <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是跨時期持續脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種：{branch_summary}）；「情報蒐集＋發展組織」共現 <strong>{intel_org_cnt} 案</strong>，跨時期未見下降。</div>
+          <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具與標的同步外溢：</strong>陳＋馬時期 {len(ma_grp)} 案中僅 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），啟用 <code>反滲透法</code>（{anti_inf_cnt}）、<code>洗錢防制法</code>（{aml_cnt}）、<code>憲法訴訟法</code>（{const_cnt}）。</div>
+          <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>案量上升受三項結構因子共同驅動：</strong>① 2019 國安五法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存之<strong>近因偏誤</strong>（2000–2008 年報導數位化較稀疏，陳時期 {len(chen_cases)} 案多為重大軍事共諜，基層案可能低估）。</div>
+          <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理時滯造成右截斷錯覺：</strong>平均跨距 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 {lai_pre2024_start}/{len(lai_cases)} 案實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率。</div>
+          <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決；② 宮廟／里長案最高法院對反滲透法主觀犯意標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號。</div>
         </div>
       </div>
 
-      <div class="strat-pills" data-ep-group="fact">
-        <button type="button" class="metric-chip" data-drill-group="active_mil">現役軍士官 <strong>{active_mil_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-group="debt">債務／放款誘吸 <strong>{debt_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-group="surrender">投降／心戰拍片 <strong>{surrender_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-group="temple_village">宮廟／里長脈絡 <strong>{temple_village_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-group="underground">地下匯兌 <strong>{underground_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-group="crypto">虛擬貨幣 <strong>{crypto_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-group="media_cog">媒體認知 <strong>{media_cog_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-group="flow_d_tech">核心技術／海纜 <strong>{model_counts["tech_infra"]} 案</strong> ↗</button>
-      </div>
-
-      <div class="pillar-grid">
-        <div class="pillar-card" data-ep-group="infer">
-          <span class="ep-tag ep-infer">◐ 推論一｜軍事降維與心戰前置</span>
-          <h4>從「獵捕高階將領」轉向「基層債務圍獵＋心戰素材預錄」</h4>
-          <p>鎖定財務吃緊現役士官兵（李慧馨案、臥龍會案、憲兵211營案），反覆要求著軍服持五星旗拍投降片；推估目的在累積<strong>危機期間瓦解軍民士氣的認知作戰素材</strong>並測試基地周邊內應節點。</p>
-        </div>
-        <div class="pillar-card" data-ep-group="infer">
-          <span class="ep-tag ep-infer">◐ 推論二｜全社會代理人與法律邊界戰</span>
-          <h4>以「正常交流」掩護基層滲透，善用民主司法高舉證門檻</h4>
-          <p>透過台商、協會、政黨外圍與宮廟／里長落地招待鋪設低成本節點。法務部統計反滲透法起訴 127 人中 5 人定罪確定（3.94%，含審理中右截斷），配合本庫 <strong>{a3} 案無罪／不起訴確定</strong>，顯示灰色地帶交流具高度舉證抗性。</p>
-        </div>
-        <div class="pillar-card" data-ep-group="infer">
-          <span class="ep-tag ep-infer">◐ 推論三｜金流斷點與反偵查迭代</span>
-          <h4>現金交款 → 地下匯兌 → 虛擬貨幣／互助標會</h4>
-          <p>資金鏈從現金與旅行社，演化為大額地下匯兌（丁小琥逾 1112 萬、張孟崇 7400 萬）、加密貨幣給付（桃園士官案、馬治薇泰達幣案、海巡下士案）乃至「標會」掩護，顯示資金管道持續針對檢調追查進行反偵查微調。</p>
-        </div>
-        <div class="pillar-card" data-ep-group="hyp">
-          <span class="ep-tag ep-hyp">◇ 2027–2028 四大推估與反證界線</span>
-          <h4>選舉認知戰升級・海巡與半導體外溢・微型化吸收</h4>
-          <p>① 隨 2028 大選逼近，介選可能轉向「在地主播／網紅／電台白手套＋假民調＋AI 內容」；② 海巡、資通電及半導體供應鏈成新目標；③ 債務／加密貨幣呈小額高頻化；④ 全庫仍有 <strong>{a2} 案審理中</strong>，須嚴守無罪推定，不可將正常民間交流一概視為滲透。</p>
-        </div>
-      </div>
-    </div>
-
-    <div class="grid-2">
-      <div class="card">
-        <div class="card-head">
-          <div class="c-title">量化統計與 Fisher 敏感度檢定</div>
-          <div class="c-sub">陳＋馬 vs 2016後始發</div>
-        </div>
-        <div class="insight-strip" style="margin-bottom:10px;font-size:12.5px;">
-          <span class="ep-tag ep-fact">● 中位數</span>潛伏＋審理跨距中位數 <strong>{med_lag} 年</strong>（IQR {lag_q1:.1f}–{lag_q3:.1f}）；A1 實判徒刑中位數 <strong>{sent_med} 年</strong>（IQR {sent_q1:.2f}–{sent_q3:.2f}，已排除緩刑，含 {life_cnt} 案無期）。
-        </div>
-        <div class="table-scroll">
-          <table class="ledger fisher-tbl" style="font-size:12px;">
-            <thead><tr><th>檢定項目</th><th class="num">全案<span class="sub-th">{len(ma_grp)}→{len(post_grp)}</span></th><th class="num">剔除A3<span class="sub-th">{len(ma_no_a3)}→{len(post_no_a3)}</span></th></tr></thead>
-            <tbody>{fisher_table_html}</tbody>
-          </table>
-        </div>
-        <div class="c-note">註：排除跨時期 {era_counts["跨時期"]} 案以防汙染對照組。<code>*反滲透法</code> 於 2020/01 施行，陳＋馬時期為結構性零（僅反映新法啟用）。雙尾檢定屬探索性證據。</div>
-      </div>
-
-      <div class="card">
-        <div class="c-title" style="margin-bottom:10px;">核心分析洞察與競爭假說檢核</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>陳時期為長潛伏源頭：</strong>{chen_origin_total} 案始發於 2000–2007 年（陳時期結案 {len(chen_cases)} 案＋跨期 {chen_origin_cross} 案），情報蒐集占陳時期 {chen_intel}/{len(chen_cases)} 案，多於馬時期才偵破定讞，顯示「始發」與「揭露」間存在跨政權時差。</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是跨時期持續脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種：{branch_summary}）；「情報蒐集＋發展組織」共現 <strong>{intel_org_cnt} 案</strong>，跨時期未見下降。</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具與標的同步外溢：</strong>陳＋馬時期 {len(ma_grp)} 案中僅 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），啟用 <code>反滲透法</code>（{anti_inf_cnt}）、<code>洗錢防制法</code>（{aml_cnt}）、<code>憲法訴訟法</code>（{const_cnt}）。</div>
-        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>案量上升受三項結構因子共同驅動：</strong>① 2019 國安五法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存之<strong>近因偏誤</strong>（2000–2008 年報導數位化較稀疏，陳時期 {len(chen_cases)} 案多為重大軍事共諜，基層案可能低估）。</div>
-        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理時滯造成右截斷錯覺：</strong>平均跨距 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 {lai_pre2024_start}/{len(lai_cases)} 案實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率。</div>
-        <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決；② 宮廟／里長案最高法院對反滲透法主觀犯意標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號。</div>
+      <div class="chap-foot">
+        <button type="button" class="chap-btn" data-ins-view="lag">‹ 上一章：五軌前導時差</button>
+        <span class="mono-sm">第 4 / 4 章</span>
+        <button type="button" class="chap-btn is-next" data-ins-view="brief">回到第 1 章：情勢簡報與戰略 ›</button>
       </div>
     </div>
   </section>
@@ -2546,7 +2639,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    首席設計師系統整合檢核 v8.0（2000–2026 四層滲透＋前導時差模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">前導至司法時差模型 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
+    首席設計師系統整合檢核 v8.1（2000–2026 四層滲透＋前導時差模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">前導至司法時差模型 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -2666,6 +2759,55 @@ document.querySelectorAll('[data-jump-anchor]').forEach(btn => btn.addEventListe
   }}
 }}));
 
+// ---- v8.1 Human-Centered Insight Sub-Views & Interactive Single-Track Focus ----
+let activeInsView = 'brief';
+function setInsightView(viewKey, scrollTop = false) {{
+  const panel = document.getElementById('panel-insight');
+  if (!panel) return;
+  const isAll = viewKey === 'all';
+  activeInsView = viewKey;
+  panel.classList.toggle('show-all-views', isAll);
+  document.querySelectorAll('.ins-tab').forEach(b => {{
+    const isAct = !isAll && b.dataset.insView === viewKey;
+    b.classList.toggle('active', isAct);
+    b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  }});
+  const allBtn = document.querySelector('.ins-tab-all');
+  if (allBtn) allBtn.classList.toggle('active', isAll);
+  if (!isAll) {{
+    document.querySelectorAll('.ins-view').forEach(v => v.classList.toggle('active', v.dataset.insPanel === viewKey));
+  }}
+  if (scrollTop) window.scrollTo({{ top: 0, behavior: 'smooth' }});
+}}
+document.querySelectorAll('[data-ins-view]').forEach(btn => btn.addEventListener('click', () => {{
+  const v = btn.dataset.insView;
+  const isFromFooter = btn.classList.contains('chap-btn');
+  setInsightView(v, isFromFooter);
+}}));
+document.querySelectorAll('[data-jump-ins]').forEach(btn => btn.addEventListener('click', () => {{
+  switchTab('insight');
+  setInsightView(btn.dataset.jumpIns || 'brief', false);
+}}));
+
+function setLagTrack(trackKey) {{
+  const box = document.getElementById('lag-tracks-box');
+  if (!box) return;
+  const isAll = trackKey === 'all';
+  box.classList.toggle('show-all', isAll);
+  document.querySelectorAll('.lag-tab').forEach(b => b.classList.toggle('active', b.dataset.lagTrackPick === trackKey));
+  document.querySelectorAll('.lat-row').forEach(r => r.classList.toggle('active', !isAll && r.dataset.lagTrackPick === trackKey));
+  if (!isAll) {{
+    box.querySelectorAll('.lag-track').forEach(t => t.classList.toggle('active', t.dataset.lagTrack === trackKey));
+  }}
+}}
+document.querySelectorAll('[data-lag-track-pick]').forEach(el => {{
+  const fire = () => setLagTrack(el.dataset.lagTrackPick);
+  el.addEventListener('click', fire);
+  el.addEventListener('keydown', e => {{
+    if (e.key === 'Enter' || e.key === ' ') {{ e.preventDefault(); fire(); }}
+  }});
+}});
+
 // ---- Dual-Perspective Timeline Mode Toggle ----
 document.querySelectorAll('.tl-mode-pill').forEach(btn => btn.addEventListener('click', () => {{
   const mode = btn.dataset.tlMode;
@@ -2678,13 +2820,17 @@ document.querySelectorAll('.tl-mode-pill').forEach(btn => btn.addEventListener('
   showToast(isStart ? '已切換：按案發始年（2023 大選前夕為始發高峰）' : '已切換：按司法揭露／定讞年');
 }}));
 
-// ---- Insight Epistemic Filter ----
+// ---- Insight Epistemic Filter (with smart chapter sync so reader never hits an empty view) ----
 document.querySelectorAll('.ep-pill').forEach(btn => btn.addEventListener('click', () => {{
   const f = btn.dataset.epFilter;
   document.querySelectorAll('.ep-pill').forEach(b => b.classList.toggle('active', b === btn));
   document.querySelectorAll('[data-ep-group]').forEach(el => {{
     el.style.display = (f === 'all' || el.dataset.epGroup === f) ? '' : 'none';
   }});
+  if ((f === 'infer' || f === 'hyp') && (activeInsView === 'party' || activeInsView === 'lag')) {{
+    setInsightView('brief', false);
+    showToast('已自動切至含推論／待驗之「情勢簡報與戰略」章節');
+  }}
 }}));
 
 // ---- Multi-Dimensional Case State ----
@@ -3799,7 +3945,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v8.0｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v8.1｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
 
 
 if __name__ == "__main__":
