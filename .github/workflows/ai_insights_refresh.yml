@@ -57,7 +57,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git pull --rebase origin main
+          git pull --rebase --autostash origin main
           python -u build_report.py
           git add data/ai_insights.json taiwan_osint_report_v5.html index.html
           if git diff --cached --quiet; then
