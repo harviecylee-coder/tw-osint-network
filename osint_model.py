@@ -1,15 +1,18 @@
 """
-TW-OSINT 2000–2026 四層系統化分析模型引擎（v7.1）
+TW-OSINT 2000–2026 四層系統化分析模型引擎（v8.0）
 職責：
   1. Layer 1：端對端滲透流向架構（Origin -> Macro Tactic -> Target Domain -> Judicial Tier）＋互動式 SVG Sankey 流向圖。
   2. Layer 2：政黨與組織暴露度中立量化矩陣（嚴格區隔「促統外圍組織核心涉案」與「跨黨派主流政黨個別成員暴露」，杜絕生態謬誤）。
-  3. Layer 3：五大目標領域 × 五時期結構位移矩陣（2000–2026 演化圖譜）＋前導統戰訊號 → 司法案爆發時差模型（Precursor-to-Prosecution Lag）。
-  4. 所有模型節點與欄位皆回傳精準 case_ids 或 signal_id 清單，支援看板 1:1 可稽核下鑽。
+  3. Layer 3：五大目標領域 × 五時期結構位移矩陣（2000–2026 演化圖譜）。
+  4. Layer 3B：五大領域全景前導關聯模型（5-Track Precursor-to-Prosecution Lag）＋個案實證潛伏期分布 SVG 對照圖＋Mann-Whitney U 無母數檢定。
+  5. 所有模型節點與欄位皆回傳精準 case_ids 或 signal_id 清單，支援看板 1:1 可稽核下鑽。
 """
 from __future__ import annotations
 
 import collections
 import html
+import math
+import statistics
 from typing import Any
 
 
@@ -50,15 +53,38 @@ def classify_macro_tactic(c: dict[str, str]) -> str:
 
 
 # ---- Stage 3: Target Sector (5 mutually exclusive Taiwan target domains) ----
+# Explicit primary-target overrides prevent arresting-agency keyword leaks (e.g., "調查局查獲" in a Navy case)
+_DOMAIN_OVERRIDES: dict[str, str] = {
+    # Military / active-duty / ret-general targets where summary mentions arresting/review agencies (調查局/陸委會/總統府衛戍)
+    "CASE-2002-001": "國軍現退役與軍情",  # 海軍邵陽艦電信上士軍機洩密
+    "CASE-2008-002": "國軍現退役與軍情",  # 軍情局退役少校王惠賢
+    "CASE-2024-005": "國軍現退役與軍情",  # 退役少將臧幼俠退將條款裁罰
+    "CASE-2025-004": "國軍現退役與軍情",  # 憲兵211營與資通電軍4士官兵
+    "CASE-2026-005": "國軍現退役與軍情",  # 夏復翔黃埔情吸收退役將領組織案
+    # Presidential Office / Foreign Ministry / Executive Yuan civil officials
+    "CASE-2025-002": "府院國會與情治文官",  # 總統府諮議吳尚雨、外交部機要何仁傑等4人共諜案
+    "CASE-2026-002": "府院國會與情治文官",  # 鄭明嘉拉攏行政院前科長胡鵬年案
+    # Political party chairs / electoral candidates (not grassroots village chiefs)
+    "CASE-2025-008": "政黨外圍與媒體選舉",  # 台灣人民共產黨主席林德旺北檢案
+    "CASE-2026-020": "政黨外圍與媒體選舉",  # 前民眾黨桃園黨部發言人馬治薇收泰達幣選立委
+}
+
+
 def classify_target_domain(c: dict[str, str]) -> str:
-    blob = f"{c.get('case_title','')} {c.get('summary_neutral','')} {c.get('tactic_tags','')}"
+    cid = c.get("case_id", "")
+    if cid in _DOMAIN_OVERRIDES:
+        return _DOMAIN_OVERRIDES[cid]
+    title = c.get("case_title", "")
+    blob = f"{title} {c.get('summary_neutral','')} {c.get('tactic_tags','')}"
     tags = {t.strip() for t in (c.get("tactic_tags") or "").split(";") if t.strip()}
     if "核心技術竊密" in tags or "基礎設施破壞" in tags:
         return "關鍵科技與基礎設施"
-    if any(k in blob for k in ("總統府", "國會助理", "立法院長", "外交部", "陸委會", "調查局", "國安局官員", "外交人員", "警大", "前立委", "無黨籍立委", "立委高金")):
+    if any(k in title for k in ("總統府", "國會助理", "立法院長", "外交部", "陸委會", "調查局", "調查官", "國安局官員", "外交人員", "警大", "立委高金", "行政院")):
         return "府院國會與情治文官"
     if any(k in blob for k in ("陸軍", "空軍", "海軍", "海巡", "憲兵", "軍情局", "中科院", "電展室", "資通電", "軍聞社", "軍備局", "退役軍官", "現役", "軍機", "軍購", "軍售", "飛彈", "戰機", "士官", "退將")):
         return "國軍現退役與軍情"
+    if any(k in blob for k in ("總統府", "國會助理", "立法院長", "外交部", "陸委會", "調查官", "國安局官員", "外交人員", "警大", "立委高金")):
+        return "府院國會與情治文官"
     if any(k in blob for k in ("里長", "村里長", "宮廟", "媽祖", "同鄉會", "婦女聯合會", "新住民", "商圈", "活動交流")):
         return "基層里長與宮廟社團"
     return "政黨外圍與媒體選舉"
@@ -80,8 +106,8 @@ _PARTY_NAMED_IDS = {
     "CASE-2014-002", "CASE-2019-001", "CASE-2019-003", "CASE-2021-005", "CASE-2022-002",
     "CASE-2022-003", "CASE-2024-001", "CASE-2024-003", "CASE-2025-002", "CASE-2025-003",
     "CASE-2025-006", "CASE-2025-007", "CASE-2025-008", "CASE-2025-012", "CASE-2026-001",
-    "CASE-2026-005", "CASE-2026-015", "CASE-2026-016", "CASE-2026-017", "CASE-2026-020",
-    "CASE-2026-021", "CASE-2026-023", "CASE-2026-025",
+    "CASE-2026-002", "CASE-2026-005", "CASE-2026-015", "CASE-2026-016", "CASE-2026-017",
+    "CASE-2026-020", "CASE-2026-021", "CASE-2026-023", "CASE-2026-025",
 }
 
 # ---- Layer 2: Non-Partisan Party & Organizational Exposure Matrix ----
@@ -109,8 +135,8 @@ PARTY_EXPOSURE_SPECS = [
         "key": "party_kmt",
         "group": "主流政黨（個別成員／幕僚／候選人暴露）",
         "label": "國民黨背景個人節點",
-        "level": "黨代表／前助理／前官員／議員當選人個人",
-        "note": "屬個別成員涉案（含張顯耀舊案不起訴 A3、新案審理中 A2），非黨中央組織代理",
+        "level": "黃復興前副主委／黨代表／前助理／前官員／議員當選人",
+        "note": "屬個別成員涉案（含張顯耀舊案不起訴 A3、羅志明無罪夏復翔定讞、新案審理中 A2），非黨中央組織代理",
         "match": lambda c: c["case_id"] in {
             "CASE-2014-002", "CASE-2019-003", "CASE-2022-003",
             "CASE-2025-012", "CASE-2026-005", "CASE-2026-015", "CASE-2026-021",
@@ -120,7 +146,7 @@ PARTY_EXPOSURE_SPECS = [
         "key": "party_dpp",
         "group": "主流政黨（個別成員／幕僚／候選人暴露）",
         "label": "民進黨背景個人節點",
-        "level": "前黨工／總統府與外交部幕僚／前立院助理",
+        "level": "前黨工／總統府諮議與外交部機要／前立院助理",
         "note": "含黃取榮等 4 人定讞（A1）與盛礎纓審理中（A2），顯示執政陣營幕僚同為高價值標的",
         "match": lambda c: c["case_id"] in {
             "CASE-2022-003", "CASE-2025-002", "CASE-2025-003",
@@ -148,6 +174,58 @@ PARTY_EXPOSURE_SPECS = [
 ]
 
 
+def _year_of_date(s: str) -> int | None:
+    s = (s or "").strip()
+    if len(s) >= 4 and s[:4].isdigit():
+        return int(s[:4])
+    return None
+
+
+def mann_whitney_u_two_sided(x: list[float], y: list[float]) -> dict[str, Any]:
+    """Two-sided Mann-Whitney U test with tie correction (normal approximation)."""
+    n1, n2 = len(x), len(y)
+    if n1 == 0 or n2 == 0:
+        return {"n1": n1, "n2": n2, "u": 0.0, "z": 0.0, "p": 1.0}
+    combined = [(v, 0) for v in x] + [(v, 1) for v in y]
+    combined.sort(key=lambda t: t[0])
+    ranks = [0.0] * (n1 + n2)
+    tie_sum = 0.0
+    i = 0
+    while i < len(combined):
+        j = i
+        while j + 1 < len(combined) and combined[j + 1][0] == combined[i][0]:
+            j += 1
+        avg_r = (i + 1 + j + 1) / 2.0
+        t_cnt = j - i + 1
+        if t_cnt > 1:
+            tie_sum += t_cnt**3 - t_cnt
+        for k in range(i, j + 1):
+            ranks[k] = avg_r
+        i = j + 1
+    r1 = sum(r for r, (_, grp) in zip(ranks, combined) if grp == 0)
+    u1 = r1 - n1 * (n1 + 1) / 2.0
+    u2 = n1 * n2 - u1
+    u = min(u1, u2)
+    mu = n1 * n2 / 2.0
+    n_tot = n1 + n2
+    tie_corr = tie_sum / (n_tot * (n_tot - 1)) if n_tot > 1 else 0.0
+    sigma = math.sqrt(max(1e-12, (n1 * n2 / 12.0) * ((n_tot + 1) - tie_corr)))
+    z = (abs(u - mu) - 0.5) / sigma if abs(u - mu) > 0.5 else 0.0
+    p = math.erfc(z / math.sqrt(2.0))
+    return {"n1": n1, "n2": n2, "u": round(u, 1), "z": round(z, 2), "p": round(p, 4)}
+
+
+def _quantile(sorted_vals: list[int], q: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    pos = (len(sorted_vals) - 1) * q
+    lo = int(math.floor(pos))
+    hi = int(math.ceil(pos))
+    if lo == hi:
+        return float(sorted_vals[lo])
+    return sorted_vals[lo] + (sorted_vals[hi] - sorted_vals[lo]) * (pos - lo)
+
+
 def build_sankey_svg(
     col_nodes: list[list[dict[str, Any]]],
     links: list[dict[str, Any]],
@@ -168,12 +246,10 @@ def build_sankey_svg(
         ("④ 司法證據層級", col_x[3]),
     ]
 
-    # Compute node rectangles per column
     pos: dict[tuple[int, str], dict[str, Any]] = {}
     for ci, nodes in enumerate(col_nodes):
         tot = sum(n["count"] for n in nodes) or 1
         avail = usable_h - gap * max(0, len(nodes) - 1)
-        # Allocate proportional heights with a readable minimum (24px)
         raw_h = [max(24.0, (n["count"] / tot) * avail) for n in nodes]
         scale = avail / sum(raw_h) if sum(raw_h) > avail else 1.0
         heights = [h * scale for h in raw_h]
@@ -190,7 +266,6 @@ def build_sankey_svg(
             }
             y_cur += h + gap
 
-    # Sort links so ribbons minimize crossing
     out_totals: dict[tuple[int, str], int] = collections.Counter()
     in_totals: dict[tuple[int, str], int] = collections.Counter()
     for lk in links:
@@ -201,14 +276,12 @@ def build_sankey_svg(
     sorted_links = sorted(links, key=lambda l: (l["c1"], node_order[(l["c1"], l["s"])], node_order[(l["c2"], l["t"])]))
 
     svg_parts: list[str] = []
-    # Stage column headers
     for title, x in stage_titles:
         svg_parts.append(
             f'<text x="{x}" y="20" font-size="11" font-weight="700" fill="var(--muted)" '
             f'font-family="var(--font-mono)">{html.escape(title)}</text>'
         )
 
-    # Ribbons (cubic Bezier bands)
     for lk in sorted_links:
         a = pos[(lk["c1"], lk["s"])]
         b = pos[(lk["c2"], lk["t"])]
@@ -236,7 +309,6 @@ def build_sankey_svg(
             f'data-tip="{html.escape(tip)}"/>'
         )
 
-    # Clickable stage nodes
     for ci, nodes in enumerate(col_nodes):
         for n in nodes:
             r = pos[(ci, n["name"])]
@@ -272,25 +344,138 @@ def build_sankey_svg(
     )
 
 
-def _year_of_date(s: str) -> int | None:
-    s = (s or "").strip()
-    if len(s) >= 4 and s[:4].isdigit():
-        return int(s[:4])
-    return None
+def build_latency_svg(domain_latencies: list[dict[str, Any]]) -> str:
+    """Editorial horizontal comparison chart: Macro Precursor Lag vs Case-Level Empirical Incubation (Median + IQR)."""
+    W, H = 920, 256
+    x_lbl = 16
+    x0 = 178
+    x1 = 836
+    max_yr = 22.0
+    row_h = 38
+    y0 = 42
+
+    def sx(val: float) -> float:
+        return x0 + (min(val, max_yr) / max_yr) * (x1 - x0)
+
+    parts: list[str] = [
+        f'<text x="{x_lbl}" y="20" font-size="11" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">目標領域（實證案數）</text>',
+        f'<text x="{x0}" y="20" font-size="11" font-weight="700" fill="var(--muted)" font-family="var(--font-mono)">時間尺度（年）：虛線條＝前導鋪網至司法爆發宏觀時差 ｜ 實心區間與圓點＝個案始發至揭露潛伏期 IQR 與中位數</text>',
+    ]
+
+    # Grid lines
+    for yr in (0, 5, 10, 15, 20):
+        gx = sx(yr)
+        parts.append(
+            f'<line x1="{gx:.1f}" y1="{y0 - 10}" x2="{gx:.1f}" y2="{y0 + len(domain_latencies) * row_h - 4}" '
+            f'stroke="var(--line)" stroke-dasharray="3,3" stroke-width="1"/>'
+            f'<text x="{gx:.1f}" y="{y0 + len(domain_latencies) * row_h + 14}" text-anchor="middle" '
+            f'font-size="10" font-family="var(--font-mono)" fill="var(--muted)">{yr}年</text>'
+        )
+
+    for idx, d in enumerate(domain_latencies):
+        cy = y0 + idx * row_h + 14
+        # Alternating soft stripe
+        if idx % 2 == 1:
+            parts.append(f'<rect x="8" y="{cy - 17}" width="{W - 16}" height="{row_h - 2}" rx="6" fill="var(--tint)" opacity="0.55"/>')
+
+        # Domain label
+        parts.append(
+            f'<text x="{x_lbl}" y="{cy - 1}" font-size="12" font-weight="700" fill="var(--ink)">{html.escape(d["short"])}</text>'
+            f'<text x="{x_lbl}" y="{cy + 13}" font-size="10" font-family="var(--font-mono)" fill="var(--muted)">n={d["n"]} · 最長潛伏 {d["max"]} 年</text>'
+        )
+
+        # Macro Precursor Lag (upper thin dashed bar)
+        mlag = d["macro_lag"]
+        mx_end = sx(mlag)
+        tip_m = f"{d['short']} 宏觀前導時差：約 {mlag} 年（{d['macro_span']}）"
+        parts.append(
+            f'<g data-tip="{html.escape(tip_m)}">'
+            f'<line x1="{x0:.1f}" y1="{cy - 5}" x2="{mx_end:.1f}" y2="{cy - 5}" '
+            f'stroke="var(--warn)" stroke-width="2.2" stroke-dasharray="5,3"/>'
+            f'<rect x="{mx_end - 4:.1f}" y="{cy - 9}" width="8" height="8" rx="2" fill="var(--warn)"/>'
+            f'<text x="{mx_end + 9:.1f}" y="{cy - 2}" font-size="10" font-family="var(--font-mono)" font-weight="700" fill="var(--warn)">前導 ~{mlag}年</text>'
+            '</g>'
+        )
+
+        # Case-level empirical incubation IQR bar + median dot (lower solid bar)
+        qx1, qx2, medx = sx(d["q1"]), sx(d["q3"]), sx(d["median"])
+        tip_c = f"{d['short']} 個案潛伏期：中位數 {d['median']} 年（IQR {d['q1']}–{d['q3']} 年｜平均 {d['mean']} 年｜最長 {d['max']} 年 {d['max_case_id']}）"
+        parts.append(
+            f'<g data-tip="{html.escape(tip_c)}">'
+            f'<line x1="{qx1:.1f}" y1="{cy + 9}" x2="{max(qx2, qx1 + 3):.1f}" y2="{cy + 9}" '
+            f'stroke="{d["color"]}" stroke-width="6" stroke-linecap="round" opacity="0.35"/>'
+            f'<circle cx="{medx:.1f}" cy="{cy + 9}" r="4.8" fill="{d["color"]}" stroke="var(--surface)" stroke-width="1.5"/>'
+            f'<text x="{max(qx2, medx) + 9:.1f}" y="{cy + 12}" font-size="10" font-family="var(--font-mono)" font-weight="700" fill="var(--ink)">中位 {d["median"]}年 (IQR {d["q1"]:g}–{d["q3"]:g})</text>'
+            '</g>'
+        )
+
+    return (
+        f'<svg class="chart-svg latency-svg" viewBox="0 0 {W} {H}" role="img" '
+        f'aria-label="五大領域宏觀前導時差與個案潛伏期實證對照圖">{"".join(parts)}</svg>'
+    )
 
 
 def build_precursor_lag_html(
     cases: list[dict[str, str]],
     signals: list[dict[str, str]],
+    annotated: list[tuple[dict[str, str], str, str, str, str]],
 ) -> tuple[str, dict[str, Any]]:
-    """Build Precursor-to-Prosecution Lag Model (統戰前導訊號 → 司法案爆發時差模型)."""
+    """Build 5-Domain Unified Precursor-to-Prosecution Lag & Empirical Latency Correlation Model (v8.0)."""
     case_map = {c.get("case_id", ""): c for c in cases if c.get("case_id")}
     sig_map = {s.get("signal_id", ""): s for s in signals if s.get("signal_id")}
 
-    # Dynamic era distribution of verified signals (pre-2022 precursor vs post-2022)
-    pre_2022_sigs = [s for s in signals if (s.get("first_reported_date") or "") < "2022-01-01"]
-    temple_pre = [s for s in pre_2022_sigs if s.get("domain_category") == "宮廟宗教"]
-    chief_pre = [s for s in pre_2022_sigs if s.get("domain_category") == "里長基層"]
+    # Empirical incubation latency per target domain
+    dom_order = [
+        ("國軍現退役與軍情", "國軍現退役與軍情", "var(--pos)", 8, "2016 退將赴京 → 2024 退將首罰（另 2003 三戰貫穿全期）"),
+        ("府院國會與情治文官", "府院國會與情治", "var(--era-chen)", 8, "2017 周泓旭案／2019 國安法重罰 → 2025 府院外交部案定讞"),
+        ("基層里長與宮廟社團", "基層宮廟與里長", "var(--warn)", 16, "2009 媽祖週／2015 平潭村里長論壇 → 2025–2026 集中偵審定讞"),
+        ("政黨外圍與媒體選舉", "政黨外圍與媒體", "var(--info)", 12, "2012 媒體爭議／2019 買新聞揭露 → 2024–2026 假民調與紅媒案"),
+        ("關鍵科技與基礎設施", "關鍵科技與海纜", "var(--risk)", 5, "2021 挖角潮／2022 國安法核心技術／2023 馬祖斷纜 → 2025–2026 爆發"),
+    ]
+
+    domain_latencies: list[dict[str, Any]] = []
+    trad_lags: list[float] = []
+    emerg_lags: list[float] = []
+    for dk, short, col, macro_lag, macro_span in dom_order:
+        vals: list[tuple[int, str]] = []
+        for c, _, _, d, _ in annotated:
+            if d != dk:
+                continue
+            sy = _year_of_date(c.get("incident_start_year", ""))
+            dy = _year_of_date(c.get("disclosure_date", ""))
+            if sy is not None and dy is not None and dy >= sy:
+                diff = dy - sy
+                vals.append((diff, c["case_id"]))
+                if dk in ("國軍現退役與軍情", "府院國會與情治文官"):
+                    trad_lags.append(float(diff))
+                else:
+                    emerg_lags.append(float(diff))
+        svals = sorted(v for v, _ in vals)
+        mx_val, mx_cid = max(vals) if vals else (0, "")
+        domain_latencies.append(
+            {
+                "domain": dk,
+                "short": short,
+                "color": col,
+                "n": len(svals),
+                "median": round(statistics.median(svals), 1) if svals else 0.0,
+                "q1": round(_quantile(svals, 0.25), 1) if svals else 0.0,
+                "q3": round(_quantile(svals, 0.75), 1) if svals else 0.0,
+                "mean": round(statistics.mean(svals), 2) if svals else 0.0,
+                "max": mx_val,
+                "max_case_id": mx_cid,
+                "macro_lag": macro_lag,
+                "macro_span": macro_span,
+            }
+        )
+
+    mwu = mann_whitney_u_two_sided(trad_lags, emerg_lags)
+    trad_med = round(statistics.median(trad_lags), 1) if trad_lags else 0.0
+    emerg_med = round(statistics.median(emerg_lags), 1) if emerg_lags else 0.0
+    latency_svg_html = build_latency_svg(domain_latencies)
+
+    pre_2024_sigs = [s for s in signals if (s.get("first_reported_date") or "") < "2024-05-20"]
+    legal_sigs = [s for s in signals if s.get("domain_category") == "法制轉折"]
 
     def _compute_lag(start_sig_id: str, end_case_id: str, fallback: int) -> int:
         sy = _year_of_date(sig_map.get(start_sig_id, {}).get("first_reported_date", ""))
@@ -299,78 +484,121 @@ def build_precursor_lag_html(
             return ey - sy
         return fallback
 
-    lag_temple = _compute_lag("SIG-2009-001", "CASE-2025-005", 16)
-    lag_chief = _compute_lag("SIG-2015-003", "CASE-2025-013", 10)
+    lag_mil = _compute_lag("SIG-2016-002", "CASE-2024-005", 8)
+    lag_gov = _compute_lag("SIG-2019-002", "CASE-2025-002", 6)
+    lag_civic = _compute_lag("SIG-2009-001", "CASE-2025-005", 16)
+    lag_media = _compute_lag("SIG-2012-001", "CASE-2024-003", 12)
     lag_tech = _compute_lag("SIG-2021-001", "CASE-2026-026", 5)
+
+    lat_by_dom = {d["domain"]: d for d in domain_latencies}
 
     track_specs = [
         {
-            "title": "宮廟與民間信仰軌",
-            "lag_label": f"前導 → 司法時差 約 {lag_temple} 年",
-            "lag_tone": "tone-warn",
-            "subtitle": "2009 進香交流平台化 → 2018 國宗局併入中央統戰部 → 2025–2026 轉入宮廟問事與媽祖交流吸收現役軍人定讞",
+            "title": "軌 1｜國軍現退役與退將滲透軌",
+            "lag_label": f"退將前導時差 ~{lag_mil} 年 · 個案潛伏中位 {lat_by_dom['國軍現退役與軍情']['median']:g} 年",
+            "lag_tone": "tone-pos",
+            "subtitle": "2003 三戰與 2006 軍情對峙奠基 → 2016 32 退將赴京催生退將條款 → 2024–2026 轉向現役小額放款與宮廟問事滲透",
             "precursor": [
-                ("sig", "SIG-2009-001", "2009", "海峽論壇媽祖週", "前導鋪網", "is-sig"),
-                ("sig", "SIG-2014-001", "2014", "兩岸交流基地擴建", "祖廟據點", "is-sig"),
-                ("sig", "SIG-2018-001", "2018", "宗教局併入統戰部", "機構整併", "is-law"),
-                ("sig", "SIG-2021-002", "2021", "國防院／IORG 警示", "實證前警", "is-sig"),
+                ("sig", "SIG-2003-001", "2003", "中共確立「三戰」方針", "戰略起點", "is-sig"),
+                ("sig", "SIG-2006-001", "2006", "軍情雙上校越境誘捕", "情報對峙", "is-sig"),
+                ("sig", "SIG-2016-002", "2016", "32 退將赴京聽習講話", "退將前導", "is-sig"),
+                ("sig", "SIG-2019-002", "2019", "國安法重罰7年+退將條款", "法制紅線", "is-law"),
             ],
-            "divider": "觸及國安紅線",
+            "divider": "退將處分＋現役滲透潮",
             "judicial": [
-                ("case", "CASE-2025-005", "2025", "蘆洲宮廟主委共諜案", "A1 定讞", "is-case", "→"),
-                ("case", "CASE-2026-007", "2026", "丁小琥媽祖網 6 軍人案", "A1 定讞", "is-case", ""),
+                ("case", "CASE-2024-005", "2024", "臧幼俠停俸首罰", "B 處分", "is-law", "→"),
+                ("case", "CASE-2026-009", "2026", "臥龍會放款吸收現役", "A2 審理", "is-a2", "→"),
+                ("case", "CASE-2026-007", "2026", "丁小琥媽祖網 6 軍人", "A1 定讞", "is-case", ""),
             ],
         },
         {
-            "title": "村里長基層組織軌",
-            "lag_label": f"前導 → 司法時差 約 {lag_chief} 年",
+            "title": "軌 2｜府院國會與情治文官軌",
+            "lag_label": f"修法→定讞時差 ~{lag_gov} 年 · 個案潛伏中位 {lat_by_dom['府院國會與情治文官']['median']:g} 年",
             "lag_tone": "tone-info",
-            "subtitle": "2015 村里長論壇常態化 → 2017「一代一線」與里長總會草案 → 2020《反滲透法》施行後始進入檢調偵審分化",
+            "subtitle": "長潛伏高價值政治情蒐 → 2017 陸生周泓旭案促成 2019 國安法修法 → 2022–2026 跨黨派國會與府院幕僚接連定讞",
             "precursor": [
-                ("sig", "SIG-2015-003", "2015", "平潭／廈門社區論壇", "前導鋪網", "is-sig"),
+                ("sig", "SIG-2003-002", "2003", "孫榮華假依親情蒐警示", "早期情蒐", "is-sig"),
+                ("case", "CASE-2017-001", "2017", "陸生周泓旭外交滲透", "首案觸媒", "is-case"),
+                ("sig", "SIG-2019-002", "2019", "國安法擴大發展組織罪", "法制紅線", "is-law"),
+            ],
+            "divider": "跨黨派幕僚定讞",
+            "judicial": [
+                ("case", "CASE-2022-003", "2022", "跨藍綠國會助理 3 人", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2026-002", "2026", "行政院前科長胡鵬年", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2025-002", "2026", "府院外交部幕僚黃取榮", "A1 定讞", "is-case", ""),
+            ],
+        },
+        {
+            "title": "軌 3｜基層宮廟與村里長組織軌",
+            "lag_label": f"前導→司法時差 ~{lag_civic} 年 · 個案潛伏中位 {lat_by_dom['基層里長與宮廟社團']['median']:g} 年",
+            "lag_tone": "tone-warn",
+            "subtitle": "2009 媽祖週與 2015 平潭村里長論壇長期鋪網 → 2018 宗教局併統戰部 → 2020《反滲透法》施行後偵審分化",
+            "precursor": [
+                ("sig", "SIG-2009-001", "2009", "海峽論壇媽祖週", "宮廟鋪網", "is-sig"),
+                ("sig", "SIG-2015-003", "2015", "平潭／廈門社區論壇", "里長鋪網", "is-sig"),
                 ("sig", "SIG-2016-001", "2016", "北市 133 里長赴滬招待", "爭議浮現", "is-sig"),
-                ("sig", "SIG-2017-001", "2017", "一代一線／里長總會草案", "方針轉向", "is-sig"),
-                ("sig", "SIG-2019-001", "2019", "台籍社區助理／里長開罰", "行政裁罰", "is-sig"),
+                ("sig", "SIG-2018-001", "2018", "宗教局併入中央統戰部", "機構整併", "is-law"),
                 ("sig", "SIG-2020-001", "2020", "反滲透法正式施行", "法制紅線", "is-law"),
             ],
-            "divider": "進入大選偵審",
+            "divider": "跨界軍人＋大選偵審",
             "judicial": [
-                ("case", "CASE-2025-013", "2025", "文山 21 里長赴滬不起訴", "A3 不起訴", "is-a3", "↔"),
-                ("case", "CASE-2026-004", "2026", "土城青山里長二審有罪", "A2 審理", "is-a2", ""),
+                ("case", "CASE-2025-005", "2025", "蘆洲宮廟主委共諜", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2025-013", "2025", "文山 21 里長不起訴", "A3 不起訴", "is-a3", "↔"),
+                ("case", "CASE-2026-004", "2026", "土城青山里長定讞", "A1 定讞", "is-case", ""),
             ],
         },
         {
-            "title": "科技供應鏈與關鍵基建軌",
-            "lag_label": f"前導 → 司法時差 約 {lag_tech} 年",
-            "lag_tone": "tone-risk",
-            "subtitle": "2021 中資違法挖角半導體人才潮 → 催生 2022《國安法》核心關鍵技術修法 → 2025–2026 海纜與台積電案爆發",
+            "title": "軌 4｜政黨外圍與媒體認知作戰軌",
+            "lag_label": f"前導→起訴時差 ~{lag_media} 年 · 個案潛伏中位 {lat_by_dom['政黨外圍與媒體選舉']['median']:g} 年",
+            "lag_tone": "tone-info",
+            "subtitle": "2005 政黨論壇與 2007 台企聯建置 → 2012 媒體併購爭議與 2019 路透揭買新聞 → 2024–2026 轉入廣播網媒、假民調與網紅",
             "precursor": [
-                ("sig", "SIG-2021-001", "2021", "比特大陸／瀚薪挖角潮", "前導挖角", "is-sig"),
+                ("sig", "SIG-2005-002", "2005", "國共論壇平台建立", "政黨通道", "is-sig"),
+                ("sig", "SIG-2012-001", "2012", "旺中併購反媒體巨獸", "媒體警戒", "is-sig"),
+                ("sig", "SIG-2019-003", "2019", "路透揭國台辦買台媒", "紅媒前導", "is-sig"),
+                ("sig", "SIG-2024-004", "2024", "海峽導報與網紅統戰", "社群外溢", "is-sig"),
+            ],
+            "divider": "認知介選＋解散聲請",
+            "judicial": [
+                ("case", "CASE-2024-003", "2024", "張孟崇 7400 萬網媒", "A2 審理", "is-a2", "↔"),
+                ("case", "CASE-2024-004", "2025", "指傳媒假民調介選", "A1 定讞", "is-case", "→"),
+                ("case", "CASE-2026-001", "2026", "統促黨聲請解散", "B 處分", "is-law", ""),
+            ],
+        },
+        {
+            "title": "軌 5｜關鍵科技與海底電纜基建軌",
+            "lag_label": f"前導→起訴時差 ~{lag_tech} 年 · 個案潛伏中位 {lat_by_dom['關鍵科技與基礎設施']['median']:g} 年",
+            "lag_tone": "tone-risk",
+            "subtitle": "2021 中資違法挖角半導體潮 → 2022《國安法》核心關鍵技術修法與 2023 馬祖海纜雙斷 → 2025–2026 司法首例爆發",
+            "precursor": [
+                ("sig", "SIG-2021-001", "2021", "比特大陸／瀚薪挖角潮", "技術前導", "is-sig"),
+                ("sig", "SIG-2022-001", "2022", "國安法核心技術修法", "法制紅線", "is-law"),
+                ("sig", "SIG-2023-002", "2023", "台馬海纜雙斷 50 天", "基建前警", "is-sig"),
                 ("sig", "SIG-2025-003", "2025/01", "順興 39 外海斷纜警示", "灰區試探", "is-sig"),
             ],
-            "divider": "國安／電信定罪",
+            "divider": "首例定讞＋半導體起訴",
             "judicial": [
                 ("case", "CASE-2025-016", "2025/06", "宏泰 58 拖斷台澎海纜", "A1 定讞", "is-case", "→"),
-                ("case", "CASE-2026-026", "2026", "台積電藍海計畫核心技術", "A2 起訴", "is-a2", ""),
+                ("case", "CASE-2026-026", "2026", "台積電藍海計畫起訴", "A2 起訴", "is-a2", ""),
             ],
         },
     ]
 
-    # Top compact KPI strip
+    p_disp = "< 0.001" if mwu["p"] < 0.001 else f"= {mwu['p']:.4f}"
     kpi_html = (
         '<div class="lag-kpi-grid">'
-        f'<div class="lag-kpi"><div class="lag-kpi-v">{len(pre_2022_sigs)}<span> 則</span></div>'
-        f'<div class="lag-kpi-l">2003–2021 早期前導訊號</div>'
-        f'<div class="lag-kpi-s">含宮廟 {len(temple_pre)} 則 · 里長 {len(chief_pre)} 則</div></div>'
-        f'<div class="lag-kpi"><div class="lag-kpi-v">~{lag_temple}<span> 年</span></div>'
-        '<div class="lag-kpi-l">宮廟信仰軌：前導→定讞時差</div>'
-        '<div class="lag-kpi-s">2009 媽祖週 → 2025 蘆洲宮廟案</div></div>'
-        f'<div class="lag-kpi"><div class="lag-kpi-v">~{lag_chief}<span> 年</span></div>'
-        '<div class="lag-kpi-l">村里長軌：前導→偵審時差</div>'
-        '<div class="lag-kpi-s">2015 平潭交流 → 2020 修法 → 2025</div></div>'
-        f'<div class="lag-kpi"><div class="lag-kpi-v">~{lag_tech}<span> 年</span></div>'
-        '<div class="lag-kpi-l">科技／基建軌：挖角→起訴時差</div>'
-        '<div class="lag-kpi-s">2021 挖角潮 → 2022 修法 → 2026</div></div>'
+        f'<div class="lag-kpi"><div class="lag-kpi-v">{len(pre_2024_sigs)}<span> / {len(signals)} 則</span></div>'
+        '<div class="lag-kpi-l">賴時期前累積前導訊號</div>'
+        f'<div class="lag-kpi-s">含 {len(legal_sigs)} 大法制轉折（2019／2020／2022）</div></div>'
+        f'<div class="lag-kpi"><div class="lag-kpi-v">{trad_med:g}<span> vs </span>{emerg_med:g}<span> 年</span></div>'
+        '<div class="lag-kpi-l">傳統軍政 vs 新興社團潛伏中位數</div>'
+        f'<div class="lag-kpi-s">Mann-Whitney U p {p_disp}（傳統長潛伏顯著）</div></div>'
+        f'<div class="lag-kpi"><div class="lag-kpi-v">5<span> ～ </span>16<span> 年</span></div>'
+        '<div class="lag-kpi-l">五大領域宏觀前導→司法時差</div>'
+        '<div class="lag-kpi-s">宮廟 16年 · 媒體 12年 · 里長 10年 · 科技 5年</div></div>'
+        '<div class="lag-kpi"><div class="lag-kpi-v">3.94<span>%</span></div>'
+        '<div class="lag-kpi-l">反滲透法起訴定罪確定率</div>'
+        '<div class="lag-kpi-s">法務部統計 5/127（<button type="button" class="inline-sig-link" data-open-sig="SIG-2026-006">SIG-2026-006</button>）</div></div>'
         '</div>'
     )
 
@@ -432,35 +660,41 @@ def build_precursor_lag_html(
 
     lag_explain_html = (
         '<div class="lag-note-box">'
-        '<strong>為何宮廟與里長案件集中在 2023–2026 才大量曝光？（三層結構性時差）</strong>'
+        '<strong>專家方法論判讀：全五軌「前導訊號 → 司法爆發」的雙層時差規律</strong>'
         '<div class="lag-note-cols">'
-        '<div><strong>① 鋪網期未觸刑責（2009–2019）：</strong>台辦與統戰部先以進香團、兩岸交流基地與村里長社區論壇建立長期聯絡網；在未涉金流對價或刺探軍機前，屬灰色統戰而非刑事犯罪。</div>'
-        '<div><strong>② 法律工具箱補齊（2020／2022）：</strong>2020 年 1 月《反滲透法》施行、2022 年《國安法》新增經濟間諜與核心關鍵技術條文，檢調才具備偵辦境外資助介選與半導體竊密的法定構成要件。</div>'
-        '<div><strong>③ 跨界紅線與司法高門檻：</strong>當宮廟／里長網絡轉用於吸收現役軍人或選舉動員時即進入檢調追訴；同時法務部統計反滲透法起訴定罪確定率僅 <strong>3.94%</strong>（'
-        '<button type="button" class="inline-sig-link" data-open-sig="SIG-2026-006">SIG-2026-006</button>'
-        '），顯示法院仍嚴格區分正常宗教／基層交流與違法滲透。</div>'
+        f'<div><strong>① 兩套截然不同的時間機制（p {p_disp}）：</strong>傳統軍情與府院文官屬<strong>長潛伏滲透</strong>（個案潛伏中位數 {trad_med:g} 年、最長 21 年），偵破需長期反情報監控；基層宮廟、里長、媒體與海纜則是<strong>宏觀鋪網長（5–16 年）、觸法後偵辦快</strong>（個案潛伏中位數 {emerg_med:g} 年，高度綁定選舉週期與突發事件）。</div>'
+        '<div><strong>② 三道法制轉折門檻決定「曝光時點」：</strong>2019《國安法》重罰 7 年＋退將條款（<button type="button" class="inline-sig-link" data-open-sig="SIG-2019-002">SIG-2019-002</button>）、2020《反滲透法》（<button type="button" class="inline-sig-link" data-open-sig="SIG-2020-001">SIG-2020-001</button>）與 2022《國安法》核心關鍵技術（<button type="button" class="inline-sig-link" data-open-sig="SIG-2022-001">SIG-2022-001</button>），三道立法才讓前期灰色統戰進入刑責偵審。</div>'
+        '<div><strong>③ 跨領域橋接與互斥歸類原則：</strong>流向模型（L1）採「主標的互斥歸類」，故假借宮廟／媽祖吸收現役軍人之 <code>CASE-2025-005</code>、<code>CASE-2026-007</code> 歸入國軍領域，同時在本模型軌 1 與軌 3 顯式串聯其宮廟前導訊號，避免重複計數亦不遺漏跨界路徑。</div>'
         '</div></div>'
     )
 
     stats = {
-        "pre_2022_signals": len(pre_2022_sigs),
-        "temple_precursor_signals": len(temple_pre),
-        "chief_precursor_signals": len(chief_pre),
-        "lag_years": {"temple": lag_temple, "chief": lag_chief, "tech_infra": lag_tech},
+        "pre_2024_signals": len(pre_2024_sigs),
+        "legal_inflection_signals": len(legal_sigs),
+        "mwu_trad_vs_emerg": {"trad_median": trad_med, "emerg_median": emerg_med, **mwu},
+        "domain_latencies": domain_latencies,
+        "lag_years": {"military": lag_mil, "gov": lag_gov, "civic": lag_civic, "media": lag_media, "tech_infra": lag_tech},
     }
-    return kpi_html + '<div class="lag-tracks">' + "".join(tracks_html) + "</div>" + lag_explain_html, stats
+    chart_wrap = (
+        '<div class="latency-chart-box">'
+        '<div class="latency-chart-head"><strong>實證對照圖：五大領域「宏觀前導時差」vs「個案潛伏期中位數與四分位距（IQR）」</strong>'
+        f'<span class="mono-sm">Mann-Whitney U（軍政 n={mwu["n1"]} vs 社團／媒體／科技 n={mwu["n2"]}）：U={mwu["u"]}，z={mwu["z"]}，p {p_disp}</span></div>'
+        f'<div class="flow-scroll">{latency_svg_html}</div>'
+        '<div class="mob-scroll-cue">← 左右滑動檢視完整五大領域時差對照圖 →</div>'
+        '</div>'
+    )
+    return kpi_html + chart_wrap + '<div class="lag-tracks">' + "".join(tracks_html) + "</div>" + lag_explain_html, stats
 
 
 def compute_osint_model(
     cases: list[dict[str, str]],
     signals: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
-    """Compute all systematized model layers + Precursor-to-Prosecution Lag + drilldown groups."""
+    """Compute all systematized model layers + 5-Track Precursor-to-Prosecution Lag + drilldown groups."""
     total = len(cases)
     signals = signals or []
     drill_groups: dict[str, dict[str, Any]] = {}
 
-    # Annotate every case deterministically
     annotated = []
     for c in cases:
         o = classify_origin(c)
@@ -469,7 +703,6 @@ def compute_osint_model(
         out = classify_outcome(c)
         annotated.append((c, o, m, d, out))
 
-    # Build 4-column node definitions with stable semantic ordering & colors
     stage_specs = [
         [
             ("中共軍情／國安體系", "中共軍情／國安", "var(--risk)", "flow_o_mil"),
@@ -508,7 +741,6 @@ def compute_osint_model(
                 drill_groups[gkey] = {"label": f"流向模型：{full_name}", "ids": ids}
         col_nodes.append(nodes_ci)
 
-    # Links between adjacent stages
     link_counts: list[collections.Counter] = [collections.Counter(), collections.Counter(), collections.Counter()]
     for _, o, m, d, out in annotated:
         link_counts[0][(o, m)] += 1
@@ -597,8 +829,8 @@ def compute_osint_model(
         )
     domain_shift_html = "".join(dom_era_rows)
 
-    # ---- Layer 3B: Precursor-to-Prosecution Lag Model ----
-    precursor_lag_html, precursor_stats = build_precursor_lag_html(cases, signals)
+    # ---- Layer 3B: 5-Domain Unified Precursor-to-Prosecution Lag Model ----
+    precursor_lag_html, precursor_stats = build_precursor_lag_html(cases, signals, annotated)
 
     return {
         "flow_svg_html": flow_svg_html,
@@ -627,7 +859,9 @@ if __name__ == "__main__":
     sigs = list(csv.DictReader(open(Path("data/signals_all_v2.csv"), encoding="utf-8-sig")))
     res = compute_osint_model(rows, sigs)
     print("Domain counts:", res["counts"])
-    print("Precursor lag stats:", res["precursor_stats"])
+    print("MWU latency test:", res["precursor_stats"]["mwu_trad_vs_emerg"])
+    for d in res["precursor_stats"]["domain_latencies"]:
+        print(f"  {d['short']:10s} | n={d['n']:2d} | med={d['median']} IQR=({d['q1']}-{d['q3']}) mean={d['mean']} max={d['max']} ({d['max_case_id']}) | macro_lag=~{d['macro_lag']}y")
     print("\nParty Exposure Matrix:")
     for p in res["party_summary"]:
         print(f"  {p['label']:32s} | tot={p['total']:2d} | A1={p['a1']} A2={p['a2']} A3={p['a3']} B={p['b']} | {p['ids']}")

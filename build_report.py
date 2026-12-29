@@ -1,5 +1,5 @@
 """
-TW-OSINT 2000–2026 整合式情報看板 v7.1（以人為本的調查新聞視覺化與多維互動系統）
+TW-OSINT 2000–2026 整合式情報看板 v8.0（以人為本的調查新聞視覺化與多維互動系統）
 自動讀取 data/ 下的 CSV 與 pending_review.jsonl，產出：
   - taiwan_osint_report_v5.html（相容舊檔名）
   - index.html（供 GitHub Pages 直接使用）
@@ -237,6 +237,9 @@ def main() -> None:
     model_party_rows = osint_model["party_matrix_html"]
     model_domain_shift = osint_model["domain_shift_html"]
     model_precursor_lag = osint_model["precursor_lag_html"]
+    model_precursor_stats = osint_model["precursor_stats"]
+    model_mwu = model_precursor_stats["mwu_trad_vs_emerg"]
+    model_mwu_p_disp = "<0.001" if model_mwu["p"] < 0.001 else f"={model_mwu['p']:.4f}"
     model_counts = osint_model["counts"]
 
     chip_groups_js = {
@@ -1152,7 +1155,7 @@ def main() -> None:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 系統化情報模型看板 v7.1</title>
+<title>TW-OSINT 2000–2026 系統化情報模型看板 v8.0</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -1774,7 +1777,7 @@ def main() -> None:
   }}
   .csv-btns{{display:flex;flex-wrap:wrap;gap:6px;}}
 
-  /* ---- v7.1 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
+  /* ---- v8.0 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
   .flow-scroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
   .flow-svg{{width:100%;height:auto;display:block;}}
   @media(max-width:720px){{.flow-scroll .flow-svg{{min-width:700px;}}}}
@@ -1809,7 +1812,7 @@ def main() -> None:
   .de-chip:hover{{border-color:var(--ink);color:var(--ink);background:var(--tint);}}
   .de-chip strong{{color:var(--ink);font-family:var(--font-mono);}}
 
-  /* ---- v7.1 Precursor-to-Prosecution Lag Model ---- */
+  /* ---- v8.0 Precursor-to-Prosecution Lag Model ---- */
   .lag-kpi-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;}}
   @media(min-width:760px){{.lag-kpi-grid{{grid-template-columns:repeat(4,minmax(0,1fr));}}}}
   .lag-kpi{{
@@ -1871,6 +1874,53 @@ def main() -> None:
   }}
   .inline-sig-link:hover{{text-decoration:underline;}}
 
+  /* ---- v8.0 Unified System Architecture Blueprint, Section Navigator & Latency SVG ---- */
+  .card[id]{{scroll-margin-top:114px;}}
+  .arch-map{{
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px;
+  }}
+  @media(min-width:860px){{.arch-map{{grid-template-columns:repeat(4,minmax(0,1fr));}}}}
+  .arch-step{{
+    display:flex;flex-direction:column;gap:4px;padding:11px 13px;border-radius:10px;
+    background:var(--surface);border:1px solid var(--line);border-top:2.5px solid var(--info);
+    text-align:left;cursor:pointer;transition:transform 0.13s ease,border-color 0.13s ease,background 0.13s ease;
+    min-width:0;
+  }}
+  .arch-step:hover{{transform:translateY(-1px);border-color:var(--ink);background:var(--surface-2);}}
+  .arch-step.is-l1{{border-top-color:var(--risk);}}
+  .arch-step.is-l2{{border-top-color:var(--info);}}
+  .arch-step.is-l3{{border-top-color:var(--warn);}}
+  .arch-step.is-l4{{border-top-color:var(--pos);}}
+  .arch-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;}}
+  .arch-tag{{font-size:10px;font-family:var(--font-mono);font-weight:800;color:var(--muted);letter-spacing:0.03em;}}
+  .arch-go{{font-size:11px;font-weight:700;color:var(--info);}}
+  .arch-ttl{{font-size:13px;font-weight:800;color:var(--ink);line-height:1.3;}}
+  .arch-meta{{font-size:11.2px;color:var(--muted);line-height:1.38;}}
+
+  .sec-nav{{
+    display:flex;flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;gap:6px;
+    margin-bottom:14px;padding:6px 8px;border-radius:10px;
+    background:var(--surface);border:1px solid var(--line);scrollbar-width:none;
+  }}
+  .sec-nav::-webkit-scrollbar{{display:none;}}
+  .sec-pill{{
+    flex:0 0 auto;border:1px solid var(--line);background:var(--surface-2);color:var(--muted);
+    font-size:11.5px;font-weight:700;padding:5px 10px;border-radius:999px;cursor:pointer;
+    transition:all 0.12s;white-space:nowrap;
+  }}
+  .sec-pill:hover{{border-color:var(--ink);color:var(--ink);background:var(--tint);}}
+
+  .latency-chart-box{{
+    background:var(--surface-2);border:1px solid var(--line);border-radius:10px;
+    padding:12px 14px;margin-bottom:14px;min-width:0;
+  }}
+  .latency-chart-head{{
+    display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px;
+    margin-bottom:8px;font-size:12.8px;color:var(--ink);
+  }}
+  .latency-svg{{width:100%;height:auto;display:block;}}
+  @media(max-width:720px){{.flow-scroll .latency-svg{{min-width:680px;}}}}
+
   .audit{{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
 </style>
 </head>
@@ -1878,7 +1928,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v7.1 系統模型 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v8.0 系統模型 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -1941,8 +1991,32 @@ def main() -> None:
       </button>
     </div>
 
+    <!-- Unified 4-Layer System Architecture Blueprint (v8.0) -->
+    <div class="arch-map" aria-label="TW-OSINT 系統四層分析架構導覽">
+      <button type="button" class="arch-step is-l1" data-jump-anchor="overview:layer-1-flow">
+        <div class="arch-top"><span class="arch-tag">LAYER 1 · 流向守恆</span><span class="arch-go">檢視 ›</span></div>
+        <div class="arch-ttl">端對端滲透流向架構</div>
+        <div class="arch-meta">{total_cases} 案 · 境外來源 → 手法 → 五大部門 → 司法層級</div>
+      </button>
+      <button type="button" class="arch-step is-l2" data-jump-anchor="insight:layer-2-party">
+        <div class="arch-top"><span class="arch-tag">LAYER 2 · 政黨中立</span><span class="arch-go">跳轉 ›</span></div>
+        <div class="arch-ttl">政黨與組織暴露矩陣</div>
+        <div class="arch-meta">組織核心涉案 vs 藍綠白個別節點 · 反生態謬誤防線</div>
+      </button>
+      <button type="button" class="arch-step is-l3" data-jump-anchor="insight:precursor-lag-card">
+        <div class="arch-top"><span class="arch-tag">LAYER 3 · 五軌時差</span><span class="arch-go">跳轉 ›</span></div>
+        <div class="arch-ttl">前導訊號與潛伏關聯</div>
+        <div class="arch-meta">5 領域 {total_signals} 訊號 · 軍政 5年 vs 新興 2年（p{model_mwu_p_disp}）</div>
+      </button>
+      <button type="button" class="arch-step is-l4" data-jump-tab="structure">
+        <div class="arch-top"><span class="arch-tag">LAYER 4 · 網絡結構</span><span class="arch-go">切換 ›</span></div>
+        <div class="arch-ttl">實體網絡與手法熱圖</div>
+        <div class="arch-meta">25 實體零重疊圖譜 · {len(all_tactics_sorted)} 手法演化 · Fisher 檢定</div>
+      </button>
+    </div>
+
     <!-- Layer 1: End-to-End Threat Flow Architecture Model (Sankey SVG) -->
-    <div class="card">
+    <div class="card" id="layer-1-flow">
       <div class="card-head">
         <div>
           <div class="c-title">系統一體化滲透流向模型（境外來源 → 手法維度 → 台灣目標部門 → 司法結果）</div>
@@ -1952,7 +2026,7 @@ def main() -> None:
       </div>
       <div class="flow-scroll">{model_flow_svg}</div>
       <div class="mob-scroll-cue">← 左右滑動檢視 4 階段系統流向圖 →</div>
-      <div class="c-note">註：流向寬度嚴格等比於實際案件數；<code>外商經濟間諜*</code>（{total_cases} 案中 1 案）為台積電 2 奈米外商設備商洩密案（<code>CASE-2026-027</code>），納入國安法核心技術防線對照，與中共情治直接指揮案清楚區隔。</div>
+      <div class="c-note">分類準則：採<strong>主標的互斥歸類</strong>（已排除辦案機關名稱干擾），流向寬度嚴格等比於實際案件數；假借宮廟／媽祖吸收現役軍人案（如 <code>CASE-2025-005</code>、<code>CASE-2026-007</code>）於本層歸入國軍主標的，並於第 3B 層顯式串聯宮廟前導訊號；<code>外商經濟間諜*</code>（1 案，<code>CASE-2026-027</code>）納入核心技術防線對照，與中共情治指揮案清楚區隔。</div>
     </div>
 
     <!-- Interactive Dual-Perspective Annual Timeline Chart -->
@@ -2055,10 +2129,19 @@ def main() -> None:
       </div>
     </div>
 
-    {dual_auto_insight_card_html}
+    <nav class="sec-nav" aria-label="模型洞見分層快跳">
+      <button type="button" class="sec-pill" data-jump-anchor="insight:sec-ai">✦ AI 動態簡報</button>
+      <button type="button" class="sec-pill" data-jump-anchor="insight:layer-2-party">L2 政黨暴露矩陣</button>
+      <button type="button" class="sec-pill" data-jump-anchor="insight:layer-3-domain">L3 五領域位移</button>
+      <button type="button" class="sec-pill" data-jump-anchor="insight:precursor-lag-card">L3B 五軌前導與潛伏</button>
+      <button type="button" class="sec-pill" data-jump-anchor="insight:sec-chains">6 條實體演化鏈</button>
+      <button type="button" class="sec-pill" data-jump-anchor="insight:sec-strategy">戰略推估與 Fisher</button>
+    </nav>
+
+    <div id="sec-ai" style="scroll-margin-top:114px;">{dual_auto_insight_card_html}</div>
 
     <!-- Layer 2: Non-Partisan Party & Organizational Exposure Model -->
-    <div class="card" data-ep-group="fact">
+    <div class="card" id="layer-2-party" data-ep-group="fact">
       <div class="card-head">
         <div>
           <div class="c-title">政黨與組織暴露度中立量化模型（區分組織核心 vs 個別成員暴露）</div>
@@ -2101,7 +2184,7 @@ def main() -> None:
     </div>
 
     <!-- Layer 3: 5 Target Domains × 5 Eras Structural Shift Matrix -->
-    <div class="card" data-ep-group="fact">
+    <div class="card" id="layer-3-domain" data-ep-group="fact">
       <div class="card-head">
         <div>
           <div class="c-title">五大目標領域 × 五時期結構位移模型（2000–2026）</div>
@@ -2113,19 +2196,19 @@ def main() -> None:
       <div class="c-note">結構判讀：陳時期（100% 集中軍情／國軍／府院）與馬時期以傳統軍情為主；蔡時期擴散至國會與社團；賴時期已全面外溢至基層宮廟里長、政黨選舉，並首度出現<strong>半導體核心關鍵技術竊密</strong>（含丁小琥共諜網衍生之台積電「藍海計畫」案）與<strong>權宜輪拖斷海纜</strong>定罪案。</div>
     </div>
 
-    <!-- Layer 3B: Precursor-to-Prosecution Lag Model (v7.1) -->
+    <!-- Layer 3B: 5-Domain Unified Precursor-to-Prosecution Lag & Latency Model (v8.0) -->
     <div class="card" id="precursor-lag-card" data-ep-group="fact">
       <div class="card-head">
         <div>
-          <div class="c-title">統戰前導訊號 → 司法案爆發時差模型（2009–2026）</div>
-          <div class="c-sub">破除「為何宮廟與里長到 2023–2026 才出現新聞」的視差 · 虛線＝早期前導訊號（點擊跳轉訊號庫）· 實線＝司法案件（點擊開抽屜）</div>
+          <div class="c-title">五大領域全景：前導統戰訊號 → 司法案爆發時差與潛伏關聯模型（2003–2026）</div>
+          <div class="c-sub">全庫 5 軌系統關聯 · 含個案潛伏期無母數檢定（Mann-Whitney U）· 虛線＝前導訊號（跳訊號庫）· 實線＝司法案（開抽屜）</div>
         </div>
-        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3B 層｜前導時差</span>
+        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3B 層｜五軌時差</span>
       </div>
       {model_precursor_lag}
     </div>
 
-    <div class="card">
+    <div class="card" id="sec-chains">
       <div class="card-head">
         <div class="c-title">6 條跨時期關鍵實體演化鏈</div>
         <div class="c-sub">點擊任一節點 → 直接開啟案件詳情或爭議訊號</div>
@@ -2135,7 +2218,7 @@ def main() -> None:
     </div>
 
     <!-- Structured Strategic Assessment -->
-    <div class="card">
+    <div class="card" id="sec-strategy">
       <div class="card-head">
         <div class="c-title">中共對台滲透與灰色地帶戰略推估（2000–2026 演化 → 2027–2028 觀測）</div>
         <div class="c-sub">點擊實證指標膠囊 → 1:1 案件清單</div>
@@ -2463,7 +2546,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    首席設計師系統整合檢核 v7.1（2000–2026 四層滲透＋前導時差模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">前導至司法時差模型 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
+    首席設計師系統整合檢核 v8.0（2000–2026 四層滲透＋前導時差模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">前導至司法時差模型 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -2571,7 +2654,17 @@ function switchTab(tab, updateHash = true) {{
   if (updateHash) history.replaceState(null, '', '#tab=' + tab);
 }}
 document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
-document.querySelectorAll('.jump-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab)));
+document.querySelectorAll('[data-jump-tab]').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab)));
+document.querySelectorAll('[data-jump-anchor]').forEach(btn => btn.addEventListener('click', () => {{
+  const [tab, anchorId] = (btn.dataset.jumpAnchor || '').split(':');
+  if (tab) switchTab(tab);
+  if (anchorId) {{
+    requestAnimationFrame(() => {{
+      const el = document.getElementById(anchorId);
+      if (el) el.scrollIntoView({{ behavior: 'smooth', block: 'start' }});
+    }});
+  }}
+}}));
 
 // ---- Dual-Perspective Timeline Mode Toggle ----
 document.querySelectorAll('.tl-mode-pill').forEach(btn => btn.addEventListener('click', () => {{
@@ -3706,7 +3799,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v7.1｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v8.0｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
 
 
 if __name__ == "__main__":

@@ -298,7 +298,7 @@ def build_evidence_snapshot(
             "promoted_case_id": s.get("promoted_case_id", ""),
         }
         for s in sorted(signals, key=lambda x: x.get("first_reported_date", ""))
-        if (s.get("first_reported_date") or "") < "2022-01-01"
+        if (s.get("first_reported_date") or "") < "2024-05-20"
     ]
 
     signals_by_era = {
@@ -308,17 +308,29 @@ def build_evidence_snapshot(
         "2024-2026_賴時期": sum(1 for s in signals if (s.get("first_reported_date") or "") >= "2024-05-20"),
     }
 
+    try:
+        from osint_model import compute_osint_model
+
+        _m = compute_osint_model(cases, signals)
+        latency_mwu = _m["precursor_stats"]["mwu_trad_vs_emerg"]
+        domain_counts_v8 = _m["counts"]
+    except Exception:
+        latency_mwu = {}
+        domain_counts_v8 = {}
+
     return {
         "as_of_disclosure_date": latest_date_str,
         "total_cases": len(cases),
         "total_signals": len(signals),
         "signals_by_era": signals_by_era,
+        "domain_counts_v8": domain_counts_v8,
+        "empirical_incubation_latency_mwu": latency_mwu,
         "pending_review_count": pending_cnt,
         "era_counts": era_counts,
         "tier_counts": tier_counts,
         "top_start_years": dict(start_year_counts.most_common(6)),
         "tactic_counts": dict(tactic_counts.most_common()),
-        "target_domains_note": "涵蓋國軍軍情、府院國會、基層里長宮廟、政黨媒體與新納入之半導體核心關鍵技術與海纜基礎設施；並涵蓋 2003–2021 早期宮廟與里長前導統戰訊號",
+        "target_domains_note": "涵蓋國軍軍情、府院國會、基層里長宮廟、政黨媒體與半導體核心關鍵技術／海纜基礎設施；並涵蓋五大領域 2003–2024 完整前導統戰與法制轉折訊號",
         "top_cooccurrence_pairs": [
             {"pair": f"{a}+{b}", "count": cnt} for (a, b), cnt in pairs.most_common(6)
         ],
@@ -341,7 +353,7 @@ def build_evidence_snapshot(
         "fisher_sensitivity": fisher_summary,
         "latest_24_cases": latest_cases_compact,
         "early_origin_cases_2000_2007": early_origin_cases,
-        "precursor_signals_2003_2021": precursor_signals_compact,
+        "precursor_signals_2003_2024": precursor_signals_compact,
         "latest_10_signals": recent_signals_compact,
     }
 
