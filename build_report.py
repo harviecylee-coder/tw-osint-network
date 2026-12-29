@@ -1,5 +1,5 @@
 """
-TW-OSINT 2000–2026 整合式情報看板 v8.1（以人為本的調查新聞視覺化與多維互動系統）
+TW-OSINT 2000–2026 整合式情報看板 v8.2（以人為本的調查新聞視覺化與多維互動系統）
 自動讀取 data/ 下的 CSV 與 pending_review.jsonl，產出：
   - taiwan_osint_report_v5.html（相容舊檔名）
   - index.html（供 GitHub Pages 直接使用）
@@ -230,7 +230,7 @@ def main() -> None:
     crypto_cnt = len(crypto_ids)
     media_cog_cnt = len(media_cog_ids)
 
-    from osint_model import compute_osint_model
+    from osint_model import classify_target_domain, compute_osint_model
 
     osint_model = compute_osint_model(cases, signals)
     model_flow_svg = osint_model["flow_svg_html"]
@@ -670,6 +670,7 @@ def main() -> None:
                 "title": c.get("case_title", ""),
                 "era_full": c.get("era_period", ""),
                 "era": short_era(c.get("era_period", "")),
+                "domain": classify_target_domain(c),
                 "start_year": int(sy_raw) if sy_raw.isdigit() else None,
                 "year": int(dy_str) if dy_str.isdigit() else None,
                 "lag": lag_val,
@@ -1024,8 +1025,23 @@ def main() -> None:
             max_seq_by_year[m.group(1)] = max(max_seq_by_year[m.group(1)], int(m.group(2)))
     next_src_num = len(sources) + 1
 
+    def _signal_topic(cat: str) -> str:
+        c = (cat or "").strip()
+        if "宮廟" in c or "宗教" in c:
+            return "宮廟宗教"
+        if "里長" in c:
+            return "里長基層"
+        if "法制" in c or "法律" in c:
+            return "法制轉折"
+        if any(k in c for k in ("科技", "基建")):
+            return "科技與基建"
+        if any(k in c for k in ("軍", "情治", "反情報", "官方")):
+            return "軍方與國安"
+        return "媒體與政黨"
+
     # Signals & Pending JSON payload (enables client-side search, split triage, duplicate check, CSV export & pagination!)
     signals_js = []
+    sig_topic_counts: collections.Counter = collections.Counter()
     for s in signals:
         sid = s.get("signal_id", "")
         ds = s.get("dispute_status", "")
@@ -1039,11 +1055,14 @@ def main() -> None:
         sdate = s.get("first_reported_date", "")
         era_key = "chen" if sdate < "2008-05-20" else ("ma" if sdate < "2016-05-20" else ("tsai" if sdate < "2024-05-20" else "lai"))
         pid = (s.get("promoted_case_id") or "").strip()
+        topic = _signal_topic(s.get("domain_category", ""))
+        sig_topic_counts[topic] += 1
         signals_js.append(
             {
                 "kind": "verified",
                 "id": sid,
                 "era": era_key,
+                "topic": topic,
                 "category": s.get("domain_category", ""),
                 "date": sdate,
                 "title": s.get("signal_title", ""),
@@ -1057,6 +1076,13 @@ def main() -> None:
                 "review_status": "verified",
             }
         )
+
+    sig_topic_order = ["宮廟宗教", "里長基層", "媒體與政黨", "軍方與國安", "法制轉折", "科技與基建"]
+    sig_topic_pills_html = "".join(
+        f'<button type="button" class="pill sig-topic-pill" data-sig-topic="{t}">{t} <span class="pill-n">{sig_topic_counts[t]}</span></button>'
+        for t in sig_topic_order
+        if sig_topic_counts[t] > 0
+    )
 
     pending_auto_passed = 0
     pending_needs_review = 0
@@ -1155,7 +1181,7 @@ def main() -> None:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 系統化情報模型看板 v8.1</title>
+<title>TW-OSINT 2000–2026 系統化情報模型看板 v8.2</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -1777,7 +1803,7 @@ def main() -> None:
   }}
   .csv-btns{{display:flex;flex-wrap:wrap;gap:6px;}}
 
-  /* ---- v8.1 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
+  /* ---- v8.2 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
   .flow-scroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
   .flow-svg{{width:100%;height:auto;display:block;}}
   @media(max-width:720px){{.flow-scroll .flow-svg{{min-width:700px;}}}}
@@ -1812,7 +1838,7 @@ def main() -> None:
   .de-chip:hover{{border-color:var(--ink);color:var(--ink);background:var(--tint);}}
   .de-chip strong{{color:var(--ink);font-family:var(--font-mono);}}
 
-  /* ---- v8.1 Precursor-to-Prosecution Lag Model ---- */
+  /* ---- v8.2 Precursor-to-Prosecution Lag Model ---- */
   .lag-kpi-grid{{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;}}
   @media(min-width:760px){{.lag-kpi-grid{{grid-template-columns:repeat(4,minmax(0,1fr));}}}}
   .lag-kpi{{
@@ -1874,7 +1900,7 @@ def main() -> None:
   }}
   .inline-sig-link:hover{{text-decoration:underline;}}
 
-  /* ---- v8.1 Unified System Architecture Blueprint, Section Navigator & Latency SVG ---- */
+  /* ---- v8.2 Unified System Architecture Blueprint, Section Navigator & Latency SVG ---- */
   .card[id]{{scroll-margin-top:114px;}}
   .arch-map{{
     display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:16px;
@@ -1897,7 +1923,7 @@ def main() -> None:
   .arch-ttl{{font-size:13px;font-weight:800;color:var(--ink);line-height:1.3;}}
   .arch-meta{{font-size:11.2px;color:var(--muted);line-height:1.38;}}
 
-  /* ---- v8.1 Human-Centered Insight Sub-Views & Interactive Single-Track Focus ---- */
+  /* ---- v8.2 Human-Centered Insight Sub-Views & Interactive Single-Track Focus ---- */
   .ins-dock{{
     display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
     margin-bottom:14px;padding:6px 8px;border-radius:11px;
@@ -1978,6 +2004,29 @@ def main() -> None:
   .lag-tracks .lag-track.active{{display:block;animation:insFade 0.16s ease;}}
   .lag-tracks.show-all .lag-track{{display:block;}}
 
+  /* ---- v8.2 Full-Site Unified Information Flow (Tabs 1/3/4/5) ---- */
+  .tab-step{{
+    display:inline-flex;align-items:center;justify-content:center;
+    font-family:var(--font-mono);font-size:10px;font-weight:800;opacity:0.58;margin-right:4px;
+  }}
+  .tab-btn.active .tab-step{{opacity:0.9;color:var(--info);}}
+  @media(max-width:520px){{.tab-step{{display:none;}}}}
+
+  .str-view{{display:none;}}
+  .str-view.active{{display:block;animation:insFade 0.18s ease;}}
+  #panel-structure.show-all-views .str-view{{display:block;}}
+  #panel-structure.show-all-views .chap-foot{{display:none;}}
+
+  .filter-row .pill-scroll.no-wrap{{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;}}
+  .filter-row .pill-scroll.no-wrap::-webkit-scrollbar{{display:none;}}
+  .dom-tag{{
+    display:inline-flex;align-items:center;padding:1px 6px;border-radius:4px;
+    font-size:10.5px;font-weight:700;background:var(--info-bg);color:var(--info);
+  }}
+
+  #panel-signals[data-sig-mode="verified"] .sig-triage-only{{display:none !important;}}
+  #panel-signals[data-sig-mode="pending"] .sig-verified-only{{display:none !important;}}
+
   .audit{{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
 </style>
 </head>
@@ -1985,7 +2034,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v8.1 系統模型 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v8.2 系統模型 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -1996,11 +2045,11 @@ def main() -> None:
       </div>
     </div>
     <nav class="tabs" role="tablist" aria-label="情報看板主分頁">
-      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">總覽</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="insight">模型洞見</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="structure">網絡結構</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="cases">案件 {total_cases}</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="signals">訊號 {sig_tab_total}</button>
+      <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview"><span class="tab-step">1</span>總覽</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="insight"><span class="tab-step">2</span>模型洞見</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="structure"><span class="tab-step">3</span>網絡結構</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="cases"><span class="tab-step">4</span>案件 {total_cases}</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="signals"><span class="tab-step">5</span>訊號 {sig_tab_total}</button>
     </nav>
   </div>
 </div>
@@ -2048,7 +2097,7 @@ def main() -> None:
       </button>
     </div>
 
-    <!-- Unified 4-Layer System Architecture Blueprint (v8.1) -->
+    <!-- Unified 4-Layer System Architecture Blueprint (v8.2) -->
     <div class="arch-map" aria-label="TW-OSINT 系統四層分析架構導覽">
       <button type="button" class="arch-step is-l1" data-jump-anchor="overview:layer-1-flow">
         <div class="arch-top"><span class="arch-tag">LAYER 1 · 流向守恆</span><span class="arch-go">檢視 ›</span></div>
@@ -2163,15 +2212,13 @@ def main() -> None:
       </div>
     </div>
 
-    <div class="card">
-      <div class="c-title" style="margin-bottom:6px;">深度分析導航</div>
-      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">政黨暴露度中立模型、五領域演化矩陣與雙軌 AI 洞見</div><div class="j-sub">組織核心 vs 個人暴露對照 · 反過度推論防線 · 6 條演化鏈 · Fisher 檢定</div></div><span class="j-go">看洞見 ›</span></button>
-      <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">實體網絡圖譜（支援隱藏無罪案）與 {len(all_tactics_sorted)} 手法互動熱圖</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 全庫實體關聯對照</div></div><span class="j-go">看結構 ›</span></button>
-      <button type="button" class="jump-btn" data-jump-tab="signals"><div><div class="j-main">查證爭議訊號與 AI 回填待審分流</div><div class="j-sub">已查證訊號 {total_signals} 則 · 自動回填待人工複核 {total_pending} 則（支援搜尋與 CSV 升格）</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
+    <div class="chap-foot">
+      <span class="mono-sm">第 1 / 5 站 · 宏觀全貌與 L1 端對端流向</span>
+      <button type="button" class="chap-btn is-next" data-jump-tab="insight">下一站：2 模型洞見（AI 簡報 · 政黨暴露 · 五軌時差） ›</button>
     </div>
   </section>
 
-  <!-- TAB 2: INSIGHTS & STRATEGIC ASSESSMENT (v8.1 Focused 4-Chapter Sub-Views) -->
+  <!-- TAB 2: INSIGHTS & STRATEGIC ASSESSMENT (v8.2 Focused 4-Chapter Sub-Views) -->
   <section id="panel-insight" class="panel" role="tabpanel">
     <div class="ep-filter-bar">
       <div>
@@ -2338,7 +2385,7 @@ def main() -> None:
 
     <!-- CHAPTER 3: LAYER 3B 5-TRACK PRECURSOR LAG & LATENCY MODEL -->
     <div class="ins-view" data-ins-panel="lag">
-      <!-- Layer 3B: 5-Domain Unified Precursor-to-Prosecution Lag & Latency Model (v8.1) -->
+      <!-- Layer 3B: 5-Domain Unified Precursor-to-Prosecution Lag & Latency Model (v8.2) -->
       <div class="card" id="precursor-lag-card" data-ep-group="fact">
         <div class="card-head">
           <div>
@@ -2399,115 +2446,144 @@ def main() -> None:
 
       <div class="chap-foot">
         <button type="button" class="chap-btn" data-ins-view="lag">‹ 上一章：五軌前導時差</button>
-        <span class="mono-sm">第 4 / 4 章</span>
-        <button type="button" class="chap-btn is-next" data-ins-view="brief">回到第 1 章：情勢簡報與戰略 ›</button>
+        <span class="mono-sm">第 4 / 4 章 · 模型洞見完結</span>
+        <button type="button" class="chap-btn is-next" data-jump-tab="structure">下一站：3 網絡結構與手法熱圖 ›</button>
       </div>
     </div>
   </section>
 
-  <!-- TAB 3: STRUCTURE & CROSS-FILTER MATRIX -->
+  <!-- TAB 3: STRUCTURE & CROSS-FILTER MATRIX (v8.2 Focused 2-View Dock) -->
   <section id="panel-structure" class="panel" role="tabpanel">
-    <div class="insight-strip">
-      <span class="ep-tag ep-infer">◐ 網絡×結構</span>上層<strong>關係網絡圖譜</strong>視覺化跨案關鍵中介者（Broker），並支援<strong>一鍵隱藏 A3 無罪案</strong>避免將無罪指控計入滲透密度；下層<strong>{len(all_tactics_sorted)} 手法熱圖與共現</strong>呈現統計結構（含核心技術竊密與基礎設施破壞）。
-    </div>
-
-    <!-- Interactive Entity-Case Network Graph (Feature #2) -->
-    <div class="card">
-      <div class="card-head">
-        <div class="c-title">實體 × 案件互動關係網絡圖譜（核心中介者與滲透聚落）</div>
-        <div class="c-sub">拖曳節點 · 懸停聚光 1-hop 鄰居 · 點擊案件開抽屜</div>
-      </div>
-
-      <div class="net-toolbar">
-        <div class="pill-scroll" role="group" aria-label="網絡子群篩選">
-          <button type="button" class="pill net-cluster-pill active" data-net-cluster="all">全部網絡</button>
-          <button type="button" class="pill net-cluster-pill" data-net-cluster="military">軍情與國軍</button>
-          <button type="button" class="pill net-cluster-pill" data-net-cluster="party_org">政黨與社團</button>
-          <button type="button" class="pill net-cluster-pill" data-net-cluster="civic_temple">宮廟與里長</button>
-          <button type="button" class="pill net-cluster-pill" data-net-cluster="fin_media">金流與媒體</button>
-        </div>
-        <div class="net-zoom">
-          <button type="button" class="pill" id="net-hide-a3" aria-pressed="false" title="切換是否從圖譜與中介排行排除無罪／不起訴確定案件">隱藏 A3 無罪案</button>
-          <button type="button" class="net-zbtn" id="net-zin" title="放大">＋</button>
-          <button type="button" class="net-zbtn" id="net-zout" title="縮小">－</button>
-          <button type="button" class="net-zbtn" id="net-reset" title="重設視角與選取">重設</button>
-        </div>
-      </div>
-
-      <div class="net-layout">
-        <div>
-          <div class="net-stage">
-            <svg id="net-svg" viewBox="0 0 680 450" role="img" aria-label="實體與案件關係網絡圖譜"></svg>
-          </div>
-          <div class="mob-scroll-cue">← 左右滑動平移高解析網絡圖譜 →</div>
-          <div class="net-legend">
-            <span><i class="net-dot" style="background:var(--risk);"></i>對岸系統</span>
-            <span><i class="net-dot" style="background:var(--warn);"></i>政黨／中介／金流</span>
-            <span><i class="net-dot" style="background:var(--info);"></i>宮廟／里長／政媒</span>
-            <span><i class="net-dot" style="background:var(--pos);"></i>國軍體系</span>
-            <span><i class="net-dot" style="background:var(--muted);width:7px;height:7px;"></i>司法案件（紅定讞·黃審理·綠無罪）</span>
-          </div>
-          <div id="net-inspector" class="net-inspector">
-            <span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並精準下鑽，點擊「小圓案件」直接開啟詳情抽屜。</span>
-          </div>
-        </div>
-
-        <div class="broker-panel">
-          <div class="card-head" style="margin-bottom:4px;">
-            <div class="c-title" style="font-size:12.5px;">核心中介節點排行（Broker Centrality）</div>
-            <div class="c-sub" id="broker-sub">全案（含無罪對照標註）</div>
-          </div>
-          <div class="mono-sm" style="margin-bottom:6px;">移入聯動高亮圖譜，點擊精準下鑽完全相符之案件清單</div>
-          <div id="broker-list" class="broker-list"></div>
-        </div>
+    <div class="ep-filter-bar" style="margin-bottom:10px;">
+      <div>
+        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">實體網絡與手法結構分析</h2>
+        <div class="sub-line">切換「關係網絡圖譜」與「手法熱圖／證據盤點」雙聚焦視圖；點擊任一實體或格子均可 1:1 下鑽案件。</div>
       </div>
     </div>
 
-    <div class="grid-2-asym">
+    <div class="ins-dock">
+      <div class="ins-tabs" role="tablist" aria-label="網絡結構聚焦視圖">
+        <button type="button" class="ins-tab str-tab active" role="tab" aria-selected="true" data-str-view="network">🕸 實體關係網絡與中介排行</button>
+        <button type="button" class="ins-tab str-tab" role="tab" aria-selected="false" data-str-view="matrix">▤ 手法熱圖、共現與證據盤點</button>
+      </div>
+      <button type="button" class="ins-tab-all str-tab-all" data-str-view="all" title="展開全部結構圖表">☰ 全頁模式</button>
+    </div>
+
+    <!-- VIEW 3A: ENTITY-CASE NETWORK GRAPH -->
+    <div class="str-view active" data-str-panel="network">
+      <!-- Interactive Entity-Case Network Graph (Feature #2) -->
       <div class="card">
         <div class="card-head">
-          <div class="c-title">時期 × 手法交叉熱圖（{len(all_tactics_sorted)} 手法全覽）</div>
-          <div class="c-sub">點擊格子＝雙維篩選</div>
+          <div class="c-title">實體 × 案件互動關係網絡圖譜（核心中介者與滲透聚落）</div>
+          <div class="c-sub">拖曳節點 · 懸停聚光 1-hop 鄰居 · 點擊案件開抽屜 · 支援隱藏 A3 無罪案</div>
         </div>
-        {heatmap_html}
-        <div class="mob-scroll-cue">← 左右滑動檢視 5 時期熱圖 →</div>
-        <div class="c-note">色階：深紅磚＝高頻熱區（≥6 案）；琥珀＝中頻（3–5 案）；靜藍＝低頻（1–2 案）；淺灰＝0 案。</div>
+
+        <div class="net-toolbar">
+          <div class="pill-scroll" role="group" aria-label="網絡子群篩選">
+            <button type="button" class="pill net-cluster-pill active" data-net-cluster="all">全部網絡</button>
+            <button type="button" class="pill net-cluster-pill" data-net-cluster="military">軍情與國軍</button>
+            <button type="button" class="pill net-cluster-pill" data-net-cluster="party_org">政黨與社團</button>
+            <button type="button" class="pill net-cluster-pill" data-net-cluster="civic_temple">宮廟與里長</button>
+            <button type="button" class="pill net-cluster-pill" data-net-cluster="fin_media">金流與媒體</button>
+          </div>
+          <div class="net-zoom">
+            <button type="button" class="pill" id="net-hide-a3" aria-pressed="false" title="切換是否從圖譜與中介排行排除無罪／不起訴確定案件">隱藏 A3 無罪案</button>
+            <button type="button" class="net-zbtn" id="net-zin" title="放大">＋</button>
+            <button type="button" class="net-zbtn" id="net-zout" title="縮小">－</button>
+            <button type="button" class="net-zbtn" id="net-reset" title="重設視角與選取">重設</button>
+          </div>
+        </div>
+
+        <div class="net-layout">
+          <div>
+            <div class="net-stage">
+              <svg id="net-svg" viewBox="0 0 680 450" role="img" aria-label="實體與案件關係網絡圖譜"></svg>
+            </div>
+            <div class="mob-scroll-cue">← 左右滑動平移高解析網絡圖譜 →</div>
+            <div class="net-legend">
+              <span><i class="net-dot" style="background:var(--risk);"></i>對岸系統</span>
+              <span><i class="net-dot" style="background:var(--warn);"></i>政黨／中介／金流</span>
+              <span><i class="net-dot" style="background:var(--info);"></i>宮廟／里長／政媒</span>
+              <span><i class="net-dot" style="background:var(--pos);"></i>國軍體系</span>
+              <span><i class="net-dot" style="background:var(--muted);width:7px;height:7px;"></i>司法案件（紅定讞·黃審理·綠無罪）</span>
+            </div>
+            <div id="net-inspector" class="net-inspector">
+              <span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並精準下鑽，點擊「小圓案件」直接開啟詳情抽屜。</span>
+            </div>
+          </div>
+
+          <div class="broker-panel">
+            <div class="card-head" style="margin-bottom:4px;">
+              <div class="c-title" style="font-size:12.5px;">核心中介節點排行（Broker Centrality）</div>
+              <div class="c-sub" id="broker-sub">全案（含無罪對照標註）</div>
+            </div>
+            <div class="mono-sm" style="margin-bottom:6px;">移入聯動高亮圖譜，點擊精準下鑽完全相符之案件清單</div>
+            <div id="broker-list" class="broker-list"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="chap-foot">
+        <button type="button" class="chap-btn" data-jump-tab="insight">‹ 返回 2 模型洞見</button>
+        <span class="mono-sm">網絡結構 1 / 2 · 關係圖譜</span>
+        <button type="button" class="chap-btn is-next" data-str-view="matrix">下一視圖：手法熱圖與證據盤點 ›</button>
+      </div>
+    </div>
+
+    <!-- VIEW 3B: TACTIC HEATMAP, CO-OCCURRENCE & ERA-TIER LEDGER -->
+    <div class="str-view" data-str-panel="matrix">
+      <div class="grid-2-asym">
+        <div class="card">
+          <div class="card-head">
+            <div class="c-title">時期 × 手法交叉熱圖（{len(all_tactics_sorted)} 手法全覽）</div>
+            <div class="c-sub">點擊格子＝雙維篩選</div>
+          </div>
+          {heatmap_html}
+          <div class="mob-scroll-cue">← 左右滑動檢視 5 時期熱圖 →</div>
+          <div class="c-note">色階：深紅磚＝高頻熱區（≥6 案）；琥珀＝中頻（3–5 案）；靜藍＝低頻（1–2 案）；淺灰＝0 案。</div>
+        </div>
+
+        <div class="card">
+          <div class="card-head">
+            <div class="c-title">手法共現 Top 6 組合</div>
+            <div class="c-sub">點擊長條＝篩選同時具備兩手法案件</div>
+          </div>
+          <div class="pair-list">
+            {"".join(pair_bars_html)}
+          </div>
+          <div class="c-note">單案同時標記兩種手法的次數，反映滲透行動的複合式（情報×組織、金流×社團）運作結構。</div>
+        </div>
       </div>
 
       <div class="card">
         <div class="card-head">
-          <div class="c-title">手法共現 Top 6 組合</div>
-          <div class="c-sub">點擊長條＝篩選同時具備兩手法案件</div>
+          <div class="c-title">各時期證據結構盤點（避免混淆定讞與無罪）</div>
+          <div class="c-sub">點擊任一數字直接下鑽</div>
         </div>
-        <div class="pair-list">
-          {"".join(pair_bars_html)}
+        <div class="table-scroll">
+          <table class="ledger era-tier-tbl" style="font-size:13px;">
+            <thead><tr><th>時期（小計）</th><th class="num">定讞 A1</th><th class="num">審理 A2</th><th class="num">無罪 A3</th><th class="num">官方處分 B</th></tr></thead>
+            <tbody>
+              {era_tier_table_html}
+            </tbody>
+          </table>
         </div>
-        <div class="c-note">單案同時標記兩種手法的次數，反映滲透行動的複合式（情報×組織、金流×社團）運作結構。</div>
+        <div class="mob-scroll-cue">← 左右滑動檢視完整證據層級 →</div>
+        <div class="c-note">{b_tier_note}</div>
       </div>
-    </div>
 
-    <div class="card">
-      <div class="card-head">
-        <div class="c-title">各時期證據結構盤點（避免混淆定讞與無罪）</div>
-        <div class="c-sub">點擊任一數字直接下鑽</div>
+      <div class="chap-foot">
+        <button type="button" class="chap-btn" data-str-view="network">‹ 上一視圖：實體關係網絡</button>
+        <span class="mono-sm">第 3 / 5 站 · 網絡結構完結</span>
+        <button type="button" class="chap-btn is-next" data-jump-tab="cases">下一站：4 案件 {total_cases} 多維實證檢索 ›</button>
       </div>
-      <div class="table-scroll">
-        <table class="ledger era-tier-tbl" style="font-size:13px;">
-          <thead><tr><th>時期（小計）</th><th class="num">定讞 A1</th><th class="num">審理 A2</th><th class="num">無罪 A3</th><th class="num">官方處分 B</th></tr></thead>
-          <tbody>
-            {era_tier_table_html}
-          </tbody>
-        </table>
-      </div>
-      <div class="mob-scroll-cue">← 左右滑動檢視完整證據層級 →</div>
-      <div class="c-note">{b_tier_note}</div>
     </div>
   </section>
 
-  <!-- TAB 4: CASES LEDGER -->
+  <!-- TAB 4: CASES LEDGER (v8.2 Unified with 5-Domain Taxonomy) -->
   <section id="panel-cases" class="panel" role="tabpanel">
     <div class="insight-strip">
-      <span class="ep-tag ep-fact">● 多維檢索</span>支援<strong>時期 × 層級 × 手法 × 關鍵字</strong>自由疊加篩選；點擊任一案件列開啟右側詳情抽屜（支援 <code>←</code> <code>→</code> 連續閱覽與引用複製）。
+      <span class="ep-tag ep-fact">● 多維檢索</span>支援<strong>時期 × 五大目標領域 × 證據層級 × 手法 × 關鍵字</strong>自由疊加篩選；點擊任一案件開啟詳情抽屜（支援 <code>←</code> <code>→</code> 連續閱覽）。
     </div>
 
     <div class="controls-bar">
@@ -2526,7 +2602,7 @@ def main() -> None:
     <div class="filter-block">
       <div class="filter-row">
         <span class="f-label">時期</span>
-        <div class="pill-scroll">
+        <div class="pill-scroll no-wrap">
           <button type="button" class="pill era-pill active" data-era="all">全部 <span class="pill-n">{total_cases}</span></button>
           <button type="button" class="pill era-pill" data-era="陳時期">陳時期 <span class="pill-n">{era_counts["2000-2008_陳時期"]}</span></button>
           <button type="button" class="pill era-pill" data-era="馬時期">馬時期 <span class="pill-n">{era_counts["2008-2016_馬時期"]}</span></button>
@@ -2536,8 +2612,19 @@ def main() -> None:
         </div>
       </div>
       <div class="filter-row">
+        <span class="f-label">領域</span>
+        <div class="pill-scroll no-wrap">
+          <button type="button" class="pill dom-pill active" data-domain="all">全部領域</button>
+          <button type="button" class="pill dom-pill" data-domain="國軍現退役與軍情">國軍軍情 <span class="pill-n">{model_counts["mil"]}</span></button>
+          <button type="button" class="pill dom-pill" data-domain="政黨外圍與媒體選舉">政黨媒體 <span class="pill-n">{model_counts["party_media"]}</span></button>
+          <button type="button" class="pill dom-pill" data-domain="府院國會與情治文官">府院情治 <span class="pill-n">{model_counts["gov_parl"]}</span></button>
+          <button type="button" class="pill dom-pill" data-domain="基層里長與宮廟社團">宮廟里長 <span class="pill-n">{model_counts["civic"]}</span></button>
+          <button type="button" class="pill dom-pill" data-domain="關鍵科技與基礎設施">科技海纜 <span class="pill-n">{model_counts["tech_infra"]}</span></button>
+        </div>
+      </div>
+      <div class="filter-row">
         <span class="f-label">層級</span>
-        <div class="pill-scroll">
+        <div class="pill-scroll no-wrap">
           <button type="button" class="pill tier-pill active" data-tier="all">全部</button>
           <button type="button" class="pill tier-pill" data-tier="A1_判刑定讞">● 定讞 <span class="pill-n">{a1}</span></button>
           <button type="button" class="pill tier-pill" data-tier="A2_起訴或審理中">◐ 審理中 <span class="pill-n">{a2}</span></button>
@@ -2547,7 +2634,7 @@ def main() -> None:
       </div>
       <div class="filter-row">
         <span class="f-label">手法</span>
-        <div class="pill-scroll">
+        <div class="pill-scroll no-wrap">
           <button type="button" class="pill tactic-pill active" data-tactic="all">全部手法</button>
           {tactic_filter_pills}
         </div>
@@ -2558,7 +2645,7 @@ def main() -> None:
 
     <div class="card" style="padding:10px 16px;">
       <table class="ledger">
-        <thead><tr><th>案件、時期與手法標籤</th><th class="col-st">層級</th><th class="col-n">來源</th></tr></thead>
+        <thead><tr><th>案件、目標領域與手法標籤</th><th class="col-st">層級</th><th class="col-n">來源</th></tr></thead>
         <tbody id="case-tbody"></tbody>
       </table>
       <div class="pager">
@@ -2570,21 +2657,37 @@ def main() -> None:
         <button type="button" class="pg-btn" id="pg-toggle-all">顯示全部</button>
       </div>
     </div>
+
+    <div class="chap-foot">
+      <button type="button" class="chap-btn" data-jump-tab="structure">‹ 返回 3 網絡結構</button>
+      <span class="mono-sm">第 4 / 5 站 · 司法主幹實證庫</span>
+      <button type="button" class="chap-btn is-next" data-jump-tab="signals">下一站：5 訊號 {sig_tab_total}（前導訊號庫與待審） ›</button>
+    </div>
   </section>
 
-  <!-- TAB 5: SIGNALS & PENDING TRIAGE -->
-  <section id="panel-signals" class="panel" role="tabpanel">
-    <div class="insight-strip">
-      <span class="ep-tag ep-hyp">◇ 審核工作台</span>區隔<strong>已查證訊號（{total_signals}）</strong>與<strong>待審新訊（{total_pending}：疑似新案 {pending_new_cnt} · 重複 {pending_dup_cnt}）</strong>，支援 1 鍵匯出 <code>cases_all_v4.csv</code> 升格列。
+  <!-- TAB 5: SIGNALS & PENDING TRIAGE (v8.2 Dual-Mode Reader vs Analyst Split) -->
+  <section id="panel-signals" class="panel" role="tabpanel" data-sig-mode="verified">
+    <div class="ep-filter-bar" style="margin-bottom:10px;">
+      <div>
+        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">歷史前導訊號庫與 AI 待審工作台</h2>
+        <div class="sub-line">將「讀者閱讀用之 43 則歷史前導與查證訊號」與「編審專用之 AI 回填待審工作台」徹底分離，降低干擾並減少下滑長度。</div>
+      </div>
     </div>
 
-    <!-- Triage Workbench Toolbar (Feature #3) -->
-    <div class="triage-bar" id="triage-bar">
+    <div class="ins-dock">
+      <div class="ins-tabs" role="tablist" aria-label="訊號頁雙模式切換">
+        <button type="button" class="ins-tab sig-mode-btn active" role="tab" aria-selected="true" data-sig-mode-set="verified">✓ 歷史前導與查證訊號（{total_signals}）</button>
+        <button type="button" class="ins-tab sig-mode-btn" role="tab" aria-selected="false" data-sig-mode-set="pending">◇ AI 回填待審工作台（{total_pending}）</button>
+      </div>
+    </div>
+
+    <!-- Triage Workbench Toolbar (Only shown in Analyst Pending Mode) -->
+    <div class="triage-bar sig-triage-only" id="triage-bar">
       <div class="triage-stats">
         <span class="t-stat" style="color:var(--pos);">★ 擬升格 <strong id="tri-cnt-promote">0</strong></span>
         <span class="t-stat" style="color:var(--muted);">✕ 已略過 <strong id="tri-cnt-dismiss">0</strong></span>
         <span class="t-stat">未處理 <strong id="tri-cnt-todo">{total_pending}</strong></span>
-        <span class="mono-sm">（本機瀏覽器儲存）</span>
+        <span class="mono-sm">（本機瀏覽器儲存 · 疑似新案 {pending_new_cnt} · 重複 {pending_dup_cnt}）</span>
       </div>
       <div class="triage-actions">
         <button type="button" class="tri-btn primary" id="tri-copy-batch" disabled>複製案件 CSV</button>
@@ -2596,32 +2699,41 @@ def main() -> None:
 
     <div class="controls-bar">
       <div class="search-wrap">
-        <input id="sig-search" class="search-input" type="search" placeholder="搜尋訊號標題、媒體、地區或關鍵字（例：宮廟、里長、統促黨、臥龍會）" aria-label="搜尋訊號">
+        <input id="sig-search" class="search-input" type="search" placeholder="搜尋訊號標題、前導脈絡、媒體或關鍵字（例：媽祖、里長、反滲透法、退將、海纜）" aria-label="搜尋訊號">
         <button type="button" id="sig-search-clear" class="search-clear" aria-label="清除訊號搜尋">×</button>
       </div>
     </div>
 
     <div class="filter-block">
-      <div class="filter-row">
-        <span class="f-label">分流</span>
-        <div class="pill-scroll">
-          <button type="button" class="pill sig-pill active" data-sig-filter="all">全部 <span class="pill-n">{sig_tab_total}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="verified">✓ 已查證訊號 <span class="pill-n">{total_signals}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="pending">◇ 待審新訊 <span class="pill-n">{total_pending}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="new_only">✨ 疑似新案 <span class="pill-n">{pending_new_cnt}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="dup_only">⚠ 疑似重複 <span class="pill-n">{pending_dup_cnt}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="todo">待處理 <span class="pill-n" id="pill-todo-n">{total_pending}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="promoted_mark">★ 擬升格 <span class="pill-n" id="pill-prom-n">0</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="auto_passed">引文通過 <span class="pill-n">{pending_auto_passed}</span></button>
+      <!-- Reader Filters: Era + Topic -->
+      <div class="filter-row sig-verified-only">
+        <span class="f-label">時期</span>
+        <div class="pill-scroll no-wrap">
+          <button type="button" class="pill sig-era-pill active" data-sig-era="all">全部時期 <span class="pill-n">{total_signals}</span></button>
+          <button type="button" class="pill sig-era-pill" data-sig-era="chen">陳時期 00–08 <span class="pill-n">{chen_sig}</span></button>
+          <button type="button" class="pill sig-era-pill" data-sig-era="ma">馬時期 08–16 <span class="pill-n">{ma_sig}</span></button>
+          <button type="button" class="pill sig-era-pill" data-sig-era="tsai">蔡時期 16–24 <span class="pill-n">{tsai_sig}</span></button>
+          <button type="button" class="pill sig-era-pill" data-sig-era="lai">賴時期 24–26 <span class="pill-n">{lai_sig}</span></button>
         </div>
       </div>
-      <div class="filter-row">
-        <span class="f-label">時期</span>
-        <div class="pill-scroll">
-          <button type="button" class="pill sig-pill" data-sig-filter="chen">陳時期 00–08 <span class="pill-n">{chen_sig}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="ma">馬時期 08–16 <span class="pill-n">{ma_sig}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="tsai">蔡時期 16–24 <span class="pill-n">{tsai_sig}</span></button>
-          <button type="button" class="pill sig-pill" data-sig-filter="lai">賴時期 24–26 <span class="pill-n">{lai_sig}</span></button>
+      <div class="filter-row sig-verified-only">
+        <span class="f-label">主題</span>
+        <div class="pill-scroll no-wrap">
+          <button type="button" class="pill sig-topic-pill active" data-sig-topic="all">全部主題</button>
+          {sig_topic_pills_html}
+        </div>
+      </div>
+
+      <!-- Analyst Triage Filters (Only in Pending Mode) -->
+      <div class="filter-row sig-triage-only">
+        <span class="f-label">編審</span>
+        <div class="pill-scroll no-wrap">
+          <button type="button" class="pill sig-tri-pill active" data-sig-tri="pending">全部待審 <span class="pill-n">{total_pending}</span></button>
+          <button type="button" class="pill sig-tri-pill" data-sig-tri="new_only">✨ 疑似新案 <span class="pill-n">{pending_new_cnt}</span></button>
+          <button type="button" class="pill sig-tri-pill" data-sig-tri="dup_only">⚠ 疑似重複 <span class="pill-n">{pending_dup_cnt}</span></button>
+          <button type="button" class="pill sig-tri-pill" data-sig-tri="todo">待處理 <span class="pill-n" id="pill-todo-n">{total_pending}</span></button>
+          <button type="button" class="pill sig-tri-pill" data-sig-tri="promoted_mark">★ 擬升格 <span class="pill-n" id="pill-prom-n">0</span></button>
+          <button type="button" class="pill sig-tri-pill" data-sig-tri="auto_passed">引文通過 <span class="pill-n">{pending_auto_passed}</span></button>
         </div>
       </div>
     </div>
@@ -2636,10 +2748,16 @@ def main() -> None:
         <span id="sig-pg-info"></span>
       </div>
     </div>
+
+    <div class="chap-foot">
+      <button type="button" class="chap-btn" data-jump-tab="cases">‹ 返回 4 案件檢索</button>
+      <span class="mono-sm">第 5 / 5 站 · 歷史前導與待審訊號</span>
+      <button type="button" class="chap-btn is-next" data-jump-tab="overview">回到起點：1 總覽全貌 ›</button>
+    </div>
   </section>
 
   <footer class="audit">
-    首席設計師系統整合檢核 v8.1（2000–2026 四層滲透＋前導時差模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">前導至司法時差模型 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
+    首席設計師系統整合檢核 v8.2（2000–2026 全站五站一體化資訊流）：<span style="white-space:nowrap;">四章節洞見減壓 ✓</span> ｜ <span style="white-space:nowrap;">雙視圖網絡結構 ✓</span> ｜ <span style="white-space:nowrap;">五領域全站貫穿 ✓</span> ｜ <span style="white-space:nowrap;">讀者與編審訊號分離 ✓</span> ｜ <span style="white-space:nowrap;">行動 375px 零溢位 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -2759,7 +2877,7 @@ document.querySelectorAll('[data-jump-anchor]').forEach(btn => btn.addEventListe
   }}
 }}));
 
-// ---- v8.1 Human-Centered Insight Sub-Views & Interactive Single-Track Focus ----
+// ---- v8.2 Human-Centered Insight Sub-Views & Interactive Single-Track Focus ----
 let activeInsView = 'brief';
 function setInsightView(viewKey, scrollTop = false) {{
   const panel = document.getElementById('panel-insight');
@@ -2833,9 +2951,32 @@ document.querySelectorAll('.ep-pill').forEach(btn => btn.addEventListener('click
   }}
 }}));
 
-// ---- Multi-Dimensional Case State ----
+// ---- v8.2 Tab 3 Structure Focused 2-View Switcher ----
+function setStructureView(viewKey, scrollTop = false) {{
+  const panel = document.getElementById('panel-structure');
+  if (!panel) return;
+  const isAll = viewKey === 'all';
+  panel.classList.toggle('show-all-views', isAll);
+  document.querySelectorAll('.str-tab').forEach(b => {{
+    const isAct = !isAll && b.dataset.strView === viewKey;
+    b.classList.toggle('active', isAct);
+    b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  }});
+  const allBtn = document.querySelector('.str-tab-all');
+  if (allBtn) allBtn.classList.toggle('active', isAll);
+  if (!isAll) {{
+    document.querySelectorAll('.str-view').forEach(v => v.classList.toggle('active', v.dataset.strPanel === viewKey));
+  }}
+  if (scrollTop) window.scrollTo({{ top: 0, behavior: 'smooth' }});
+}}
+document.querySelectorAll('[data-str-view]').forEach(btn => btn.addEventListener('click', () => {{
+  setStructureView(btn.dataset.strView, btn.classList.contains('chap-btn'));
+}}));
+
+// ---- Multi-Dimensional Case State (v8.2 Unified 5-Domain Taxonomy) ----
 const caseState = {{
   era: 'all',
+  domain: 'all',
   tier: 'all',
   tactics: [], // supports 1 or 2 simultaneous tactics (e.g. co-occurrence drilldown!)
   year: null,
@@ -2851,6 +2992,7 @@ const CASE_PAGE_SIZE = 12;
 
 function resetCaseFilters() {{
   caseState.era = 'all';
+  caseState.domain = 'all';
   caseState.tier = 'all';
   caseState.tactics = [];
   caseState.year = null;
@@ -2865,6 +3007,7 @@ function resetCaseFilters() {{
 
 function drillToCases(opts = {{}}) {{
   caseState.era = opts.era || 'all';
+  caseState.domain = opts.domain || 'all';
   caseState.tier = opts.tier || 'all';
   caseState.tactics = opts.tactics ? [...opts.tactics] : (opts.tactic ? [opts.tactic] : []);
   caseState.year = opts.year ? Number(opts.year) : null;
@@ -2888,6 +3031,7 @@ function syncCaseUI() {{
   document.getElementById('case-sort').value = caseState.sort;
 
   document.querySelectorAll('.era-pill').forEach(b => b.classList.toggle('active', b.dataset.era === caseState.era));
+  document.querySelectorAll('.dom-pill').forEach(b => b.classList.toggle('active', b.dataset.domain === caseState.domain));
   document.querySelectorAll('.tier-pill').forEach(b => b.classList.toggle('active', b.dataset.tier === caseState.tier));
   document.querySelectorAll('.tactic-pill').forEach(b => {{
     const t = b.dataset.tactic;
@@ -2898,6 +3042,7 @@ function syncCaseUI() {{
   const chips = [];
   if (caseState.ids) chips.push({{k:'ids', lbl:`精準群組：${{caseState.idsLabel || '選定集合'}}（${{caseState.ids.length}}案）`}});
   if (caseState.era !== 'all') chips.push({{k:'era', lbl:`時期：${{caseState.era}}`}});
+  if (caseState.domain !== 'all') chips.push({{k:'domain', lbl:`領域：${{caseState.domain}}`}});
   if (caseState.tier !== 'all') chips.push({{k:'tier', lbl:`層級：${{caseState.tier.split('_')[1] || caseState.tier}}`}});
   caseState.tactics.forEach(t => chips.push({{k:'tactic:' + t, lbl:`手法：${{t}}`}}));
   if (caseState.year) chips.push({{k:'year', lbl:`揭露年份：${{caseState.year}}`}});
@@ -2914,6 +3059,7 @@ function syncCaseUI() {{
       const k = btn.dataset.removeChip;
       if (k === 'ids') {{ caseState.ids = null; caseState.idsLabel = ''; }}
       else if (k === 'era') caseState.era = 'all';
+      else if (k === 'domain') caseState.domain = 'all';
       else if (k === 'tier') caseState.tier = 'all';
       else if (k === 'year') caseState.year = null;
       else if (k === 'startYear') caseState.startYear = null;
@@ -2936,6 +3082,7 @@ function getFilteredCases() {{
   const list = CASES.filter(c => {{
     if (idSet && !idSet.has(c.id)) return false;
     if (caseState.era !== 'all' && c.era !== caseState.era) return false;
+    if (caseState.domain !== 'all' && c.domain !== caseState.domain) return false;
     if (caseState.tier !== 'all' && c.tier !== caseState.tier) return false;
     if (caseState.year && c.year !== caseState.year) return false;
     if (caseState.startYear && c.start_year !== caseState.startYear) return false;
@@ -2943,7 +3090,7 @@ function getFilteredCases() {{
       if (!c.tactics.includes(t)) return false;
     }}
     if (q) {{
-      const hay = (c.id + ' ' + c.title + ' ' + c.docket + ' ' + c.summary + ' ' + c.outcome + ' ' + c.statutes.join(' ') + ' ' + c.tactics.join(' ')).toLowerCase();
+      const hay = (c.id + ' ' + c.title + ' ' + (c.domain || '') + ' ' + c.docket + ' ' + c.summary + ' ' + c.outcome + ' ' + c.statutes.join(' ') + ' ' + c.tactics.join(' ')).toLowerCase();
       if (!hay.includes(q)) return false;
     }}
     return true;
@@ -2977,11 +3124,12 @@ function renderCaseTable() {{
       const tr = document.createElement('tr');
       tr.className = 'case-row';
       const lagTxt = c.lag !== null ? `<span>跨距 ${{c.lag}} 年</span>` : '';
+      const domHtml = c.domain ? `<span class="dom-tag">${{esc(c.domain)}}</span>` : '';
       const tacsHtml = c.tactics.slice(0, 3).map(t => `<span class="micro-tag">${{esc(t)}}</span>`).join('');
       tr.innerHTML =
         `<td><div class="r-title">${{esc(c.title)}}</div>` +
         `<div class="r-meta"><span>${{esc(c.era)}}</span><span>${{esc(c.date)}}</span>${{lagTxt}}</div>` +
-        `<div class="r-tacs">${{tacsHtml}}</div></td>` +
+        `<div class="r-tacs">${{domHtml}}${{tacsHtml}}</div></td>` +
         `<td class="col-st"><span class="pill-badge ${{c.tone}}">${{esc(c.badge)}}</span></td>` +
         `<td class="col-n num">${{c.sources.length}} 筆 ›</td>`;
       tr.addEventListener('click', () => openDrawer(c.id));
@@ -2999,6 +3147,9 @@ function renderCaseTable() {{
 // Bind Case Controls
 document.querySelectorAll('.era-pill').forEach(b => b.addEventListener('click', () => {{
   caseState.era = b.dataset.era; caseState.page = 1; syncCaseUI(); renderCaseTable();
+}}));
+document.querySelectorAll('.dom-pill').forEach(b => b.addEventListener('click', () => {{
+  caseState.domain = b.dataset.domain; caseState.page = 1; syncCaseUI(); renderCaseTable();
 }}));
 document.querySelectorAll('.tier-pill').forEach(b => b.addEventListener('click', () => {{
   caseState.tier = b.dataset.tier; caseState.page = 1; syncCaseUI(); renderCaseTable();
@@ -3584,24 +3735,41 @@ document.getElementById('tri-reset-marks').addEventListener('click', () => {{
   showToast('已清除本機所有審核標記');
 }});
 
-const sigState = {{ filter: 'all', q: '', page: 1, openCsvId: null }};
-const SIG_PAGE_SIZE = 10;
+const sigState = {{ mode: 'verified', era: 'all', topic: 'all', tri: 'pending', q: '', page: 1, openCsvId: null }};
+const SIG_PAGE_SIZE = 6;
+
+function setSigMode(mode) {{
+  sigState.mode = mode === 'pending' ? 'pending' : 'verified';
+  sigState.page = 1;
+  const panel = document.getElementById('panel-signals');
+  if (panel) panel.setAttribute('data-sig-mode', sigState.mode);
+  document.querySelectorAll('.sig-mode-btn').forEach(b => {{
+    const isAct = b.dataset.sigModeSet === sigState.mode;
+    b.classList.toggle('active', isAct);
+    b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+  }});
+  renderSignals();
+}}
 
 function getFilteredSignals() {{
   const q = sigState.q.trim().toLowerCase();
   return SIGNALS.filter(s => {{
-    const f = sigState.filter;
-    const st = s.kind === 'pending' ? getTriage(s.id).status : '';
-    if (f === 'verified' && s.kind !== 'verified') return false;
-    if (f === 'pending' && s.kind !== 'pending') return false;
-    if (f === 'new_only' && !(s.kind === 'pending' && !s.dup_case_id)) return false;
-    if (f === 'dup_only' && !(s.kind === 'pending' && s.dup_case_id)) return false;
-    if (f === 'todo' && !(s.kind === 'pending' && !st)) return false;
-    if (f === 'promoted_mark' && !(s.kind === 'pending' && st === 'promote')) return false;
-    if (f === 'auto_passed' && !(s.kind === 'pending' && s.review_status === 'auto_passed')) return false;
-    if (['chen', 'ma', 'tsai', 'lai'].includes(f) && s.era !== f) return false;
+    if (sigState.mode === 'verified') {{
+      if (s.kind !== 'verified') return false;
+      if (sigState.era !== 'all' && s.era !== sigState.era) return false;
+      if (sigState.topic !== 'all' && s.topic !== sigState.topic) return false;
+    }} else {{
+      if (s.kind !== 'pending') return false;
+      const st = getTriage(s.id).status;
+      const f = sigState.tri;
+      if (f === 'new_only' && s.dup_case_id) return false;
+      if (f === 'dup_only' && !s.dup_case_id) return false;
+      if (f === 'todo' && st) return false;
+      if (f === 'promoted_mark' && st !== 'promote') return false;
+      if (f === 'auto_passed' && s.review_status !== 'auto_passed') return false;
+    }}
     if (q) {{
-      const hay = (s.id + ' ' + s.category + ' ' + s.title + ' ' + (s.raw_title || '') + ' ' + s.summary + ' ' + s.counter + ' ' + (s.dup_case_id || '')).toLowerCase();
+      const hay = (s.id + ' ' + s.category + ' ' + (s.topic || '') + ' ' + s.title + ' ' + (s.raw_title || '') + ' ' + s.summary + ' ' + s.counter + ' ' + (s.dup_case_id || '')).toLowerCase();
       if (!hay.includes(q)) return false;
     }}
     return true;
@@ -3753,9 +3921,22 @@ function renderSignals() {{
   document.getElementById('sig-next').disabled = sigState.page >= totalPages;
 }}
 
-document.querySelectorAll('.sig-pill').forEach(btn => btn.addEventListener('click', () => {{
-  sigState.filter = btn.dataset.sigFilter; sigState.page = 1;
-  document.querySelectorAll('.sig-pill').forEach(b => b.classList.toggle('active', b === btn));
+document.querySelectorAll('.sig-mode-btn').forEach(btn => btn.addEventListener('click', () => {{
+  setSigMode(btn.dataset.sigModeSet);
+}}));
+document.querySelectorAll('.sig-era-pill').forEach(btn => btn.addEventListener('click', () => {{
+  sigState.era = btn.dataset.sigEra; sigState.page = 1;
+  document.querySelectorAll('.sig-era-pill').forEach(b => b.classList.toggle('active', b === btn));
+  renderSignals();
+}}));
+document.querySelectorAll('.sig-topic-pill').forEach(btn => btn.addEventListener('click', () => {{
+  sigState.topic = btn.dataset.sigTopic; sigState.page = 1;
+  document.querySelectorAll('.sig-topic-pill').forEach(b => b.classList.toggle('active', b === btn));
+  renderSignals();
+}}));
+document.querySelectorAll('.sig-tri-pill').forEach(btn => btn.addEventListener('click', () => {{
+  sigState.tri = btn.dataset.sigTri; sigState.page = 1;
+  document.querySelectorAll('.sig-tri-pill').forEach(b => b.classList.toggle('active', b === btn));
   renderSignals();
 }}));
 document.getElementById('sig-search').addEventListener('input', e => {{
@@ -3772,14 +3953,15 @@ document.getElementById('sig-search-clear').addEventListener('click', () => {{
 document.getElementById('sig-prev').addEventListener('click', () => {{ if (sigState.page > 1) {{ sigState.page--; renderSignals(); window.scrollTo({{top:0,behavior:'smooth'}}); }} }});
 document.getElementById('sig-next').addEventListener('click', () => {{ sigState.page++; renderSignals(); window.scrollTo({{top:0,behavior:'smooth'}}); }});
 
-// Open specific verified signal from Entity Chain
+// Open specific verified signal from Precursor Lag Model or Entity Chain
 document.querySelectorAll('[data-open-sig]').forEach(btn => btn.addEventListener('click', () => {{
   const sid = btn.dataset.openSig;
-  sigState.filter = 'verified'; sigState.q = sid; sigState.page = 1;
+  sigState.era = 'all'; sigState.topic = 'all'; sigState.q = sid; sigState.page = 1;
   document.getElementById('sig-search').value = sid;
   document.getElementById('sig-search-clear').classList.add('show');
-  document.querySelectorAll('.sig-pill').forEach(b => b.classList.toggle('active', b.dataset.sigFilter === 'verified'));
-  renderSignals();
+  document.querySelectorAll('.sig-era-pill').forEach(b => b.classList.toggle('active', b.dataset.sigEra === 'all'));
+  document.querySelectorAll('.sig-topic-pill').forEach(b => b.classList.toggle('active', b.dataset.sigTopic === 'all'));
+  setSigMode('verified');
   switchTab('signals');
   showToast(`已定位查證訊號 ${{sid}}`);
 }}));
@@ -3945,7 +4127,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v8.1｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v8.2｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
 
 
 if __name__ == "__main__":
