@@ -1,5 +1,5 @@
 """
-TW-OSINT 2000–2026 整合式情報看板 v6.6（以人為本的調查新聞視覺化與多維互動系統）
+TW-OSINT 2000–2026 整合式情報看板 v7.0（以人為本的調查新聞視覺化與多維互動系統）
 自動讀取 data/ 下的 CSV 與 pending_review.jsonl，產出：
   - taiwan_osint_report_v5.html（相容舊檔名）
   - index.html（供 GitHub Pages 直接使用）
@@ -230,6 +230,14 @@ def main() -> None:
     crypto_cnt = len(crypto_ids)
     media_cog_cnt = len(media_cog_ids)
 
+    from osint_model import compute_osint_model
+
+    osint_model = compute_osint_model(cases)
+    model_flow_svg = osint_model["flow_svg_html"]
+    model_party_rows = osint_model["party_matrix_html"]
+    model_domain_shift = osint_model["domain_shift_html"]
+    model_counts = osint_model["counts"]
+
     chip_groups_js = {
         "retired": {"label": "涉退役背景", "ids": retired_ids},
         "active_mil": {"label": "現役軍士官", "ids": active_mil_ids},
@@ -239,6 +247,7 @@ def main() -> None:
         "underground": {"label": "地下匯兌", "ids": underground_ids},
         "crypto": {"label": "虛擬貨幣", "ids": crypto_ids},
         "media_cog": {"label": "媒體認知", "ids": media_cog_ids},
+        **osint_model["drill_groups"],
     }
 
     a1 = tier_counts["A1_判刑定讞"]
@@ -579,6 +588,8 @@ def main() -> None:
             {chain_node("2026", "丁小琥媽祖交流網", "tone-risk", target_case="CASE-2026-007")}
             <span class="cn-arr">→</span>
             {chain_node("2026", "周宇平空軍上校案", "tone-warn", target_case="CASE-2026-008")}
+            <span class="cn-arr">→</span>
+            {chain_node("2026", "台積電藍海計畫竊密", "tone-warn", target_case="CASE-2026-026")}
           </div>
         </div>
         <div class="chain-item">
@@ -681,20 +692,20 @@ def main() -> None:
 
     # Entity-Case Bipartite Network Graph Data (dynamic broker centrality & clusters)
     entity_defs = [
-        ("ENT-CCP-MIL", "中共軍情／國安部", "ccp", ["military"], "情治", ["解放軍", "國安部", "情治", "中共情工", "情工", "武警", "軍委", "中央軍事委員會", "廈門情報", "中共軍方", "遭策反", "遭對岸控制"]),
+        ("ENT-CCP-MIL", "中共軍情／國安部", "ccp", ["military"], "情治", ["解放軍", "國安部", "情治", "中共情工", "情工", "武警", "軍委", "中央軍事委員會", "廈門情報", "中共軍方", "遭策反", "遭對岸控制", "謝錫璋"]),
         ("ENT-CCP-UF", "台辦／統戰部", "ccp", ["party_org", "civic_temple"], "台辦", ["台辦", "統戰部", "國台辦", "統戰組織", "和平統一大會"]),
         ("ENT-FIN-UG", "地下匯兌／虛擬幣", "broker", ["fin_media", "military"], "地下匯兌", ["地下匯兌", "虛擬貨幣", "泰達幣", "標會"]),
         ("ENT-ORG-TUP", "統促黨", "broker", ["party_org", "civic_temple", "fin_media"], "統促黨", ["統促黨", "中華統一促進黨"]),
         ("ENT-ORG-BIZ", "台商／退軍協會", "broker", ["party_org", "military"], "協會", ["台商", "退伍軍人", "商圈", "交流協會", "剪刀廠"]),
         ("ENT-ORG-NEWCOMER", "新住民／同鄉會協會", "broker", ["party_org", "civic_temple"], "新住民", ["新住民", "同鄉會", "中配", "陸配", "婦女聯合會", "兩岸活動交流"]),
-        ("ENT-ORG-SMALL", "統聯／復康／台共小黨", "broker", ["party_org", "military"], "統一聯盟", ["復康聯盟黨", "屈宏義", "人民共產黨", "林德旺", "統一聯盟黨", "和平統一黨", "愛國同心會"]),
+        ("ENT-ORG-SMALL", "統聯／復康／台共小黨", "broker", ["party_org", "military"], "統一聯盟", ["復康聯盟黨", "屈宏義", "人民共產黨", "林德旺", "統一聯盟黨", "和平統一黨", "愛國同心會", "工黨主席"]),
         ("ENT-BRK-WOL", "臥龍會／債務放款網", "broker", ["military", "fin_media"], "欠債", ["臥龍會", "放款", "欠債", "簽賭", "地下錢莊", "負債", "財務困難"]),
         ("ENT-BRK-DIN", "丁小琥網絡", "broker", ["military", "civic_temple"], "丁小琥", ["丁小琥", "周宇平"]),
         ("ENT-BRK-SHA", "邵維強金廈網", "broker", ["military"], "邵維強", ["邵維強"]),
         ("ENT-BRK-ZHO", "周泓旭／星火網", "broker", ["party_org"], "周泓旭", ["周泓旭", "王炳忠"]),
         ("ENT-CIV-VIL", "基層里長網絡", "civic", ["civic_temple", "party_org"], "里長", ["里長", "村里長"]),
         ("ENT-CIV-TMP", "宮廟／媽祖系統", "civic", ["civic_temple", "military"], "宮廟", ["宮廟", "媽祖", "寺廟", "宗教", "神明"]),
-        ("ENT-POL-OFF", "政界／國會／公職", "civic", ["party_org"], "立委", ["前立委", "無黨籍立委", "立法院長", "民進黨黨工", "陸委會副主委", "陸委會特任副主委", "市議員", "議員候選人", "選立委", "外交人員", "政界人士"]),
+        ("ENT-POL-OFF", "政界／國會／公職", "civic", ["party_org"], "立委", ["前立委", "無黨籍立委", "立法院長", "國會助理", "民進黨黨工", "陸委會副主委", "陸委會特任副主委", "市議員", "議員候選人", "選立委", "外交人員", "政界人士"]),
         ("ENT-MED-COG", "媒體／網軍／假民調", "civic", ["fin_media", "party_org"], "媒體認知", ["主播", "記者", "廣播", "電台", "假民調", "媒體認知", "網軍"]),
         ("ENT-MIL-ARM", "陸軍體系", "mil", ["military"], "陸軍", ["陸軍"]),
         ("ENT-MIL-AIR", "空軍體系", "mil", ["military"], "空軍", ["空軍"]),
@@ -703,7 +714,9 @@ def main() -> None:
         ("ENT-MIL-MP", "憲兵／資通電軍", "mil", ["military"], "憲兵", ["憲兵", "資通電"]),
         ("ENT-FOR-ARMS", "對美軍購／軍售管道", "broker", ["military"], "美國", ["軍售", "軍購", "美國國防部", "美防部"]),
         ("ENT-GOV-SEC", "調查局／國安局／府院", "civic", ["party_org", "military"], "調查局", ["調查局情資", "調查局同窗", "吸收國安局", "總統府專門委員", "退休調查官"]),
-        ("ENT-MIL-OTHER", "中科院／聯勤／跨軍種", "mil", ["military"], "軍聞社", ["中山科學研究院", "中科院", "聯勤", "軍聞社", "魯紀賢"]),
+        ("ENT-TECH-CHIP", "半導體／核心技術", "civic", ["fin_media", "military"], "台積電", ["台積電", "國家核心關鍵技術", "核心技術竊密"]),
+        ("ENT-INFRA-CAB", "關鍵基建／海纜", "civic", ["military", "fin_media"], "海纜", ["海底電纜", "海纜", "權宜輪", "基礎設施破壞"]),
+        ("ENT-MIL-OTHER", "中科院／聯勤／跨軍種", "mil", ["military"], "軍聞社", ["中山科學研究院", "中科院", "聯勤", "軍聞社", "軍備局", "魯紀賢"]),
     ]
 
     net_entities = []
@@ -1138,7 +1151,7 @@ def main() -> None:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 整合式情報看板 v6.6</title>
+<title>TW-OSINT 2000–2026 系統化情報模型看板 v7.0</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -1760,6 +1773,41 @@ def main() -> None:
   }}
   .csv-btns{{display:flex;flex-wrap:wrap;gap:6px;}}
 
+  /* ---- v7.0 Systematized Model Visualizations (Sankey Flow, Party Guardrail, Domain Shift) ---- */
+  .flow-scroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
+  .flow-svg{{width:100%;height:auto;display:block;}}
+  @media(max-width:720px){{.flow-scroll .flow-svg{{min-width:700px;}}}}
+  .flow-node{{cursor:pointer;transition:transform 0.14s ease, filter 0.14s ease;}}
+  .flow-node:hover rect:first-child{{filter:brightness(0.97);stroke-width:2px;}}
+  .flow-link{{transition:opacity 0.16s ease;}}
+  .flow-link:hover{{opacity:0.55;}}
+
+  .model-split{{display:grid;grid-template-columns:1fr;gap:14px;align-items:start;}}
+  .model-split > *{{min-width:0;}}
+  @media(min-width:880px){{.model-split{{grid-template-columns:1.5fr 1fr;}}}}
+  .party-tbl td:first-child{{line-height:1.45;}}
+  @media(max-width:560px){{.party-tbl{{min-width:480px;}}}}
+  .guardrail-box{{
+    background:var(--surface-2);border:1px solid var(--line-strong);
+    border-left:3px solid var(--info);border-radius:9px;padding:13px 15px;
+  }}
+  .guardrail-box h4{{font-size:13.5px;margin:5px 0 8px;line-height:1.38;}}
+  .guardrail-list{{list-style:none;display:flex;flex-direction:column;gap:8px;font-size:12.4px;line-height:1.58;color:var(--ink);opacity:0.92;}}
+  .guardrail-list li strong{{color:var(--ink);}}
+
+  .de-list{{display:flex;flex-direction:column;gap:12px;}}
+  .de-row{{background:var(--surface-2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;}}
+  .de-head{{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:12.5px;}}
+  .de-era{{font-weight:700;display:inline-flex;align-items:center;gap:6px;}}
+  .de-chips{{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px;}}
+  .de-chip{{
+    border:1px solid var(--line);background:var(--surface);color:var(--muted);
+    font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:4px;transition:all 0.12s;
+  }}
+  .de-chip:hover{{border-color:var(--ink);color:var(--ink);background:var(--tint);}}
+  .de-chip strong{{color:var(--ink);font-family:var(--font-mono);}}
+
   .audit{{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
 </style>
 </head>
@@ -1767,7 +1815,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v6.6 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v7.0 系統模型 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -1779,8 +1827,8 @@ def main() -> None:
     </div>
     <nav class="tabs" role="tablist" aria-label="情報看板主分頁">
       <button type="button" class="tab-btn active" role="tab" aria-selected="true" data-tab="overview">總覽</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="insight">洞見</button>
-      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="structure">結構</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="insight">模型洞見</button>
+      <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="structure">網絡結構</button>
       <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="cases">案件 {total_cases}</button>
       <button type="button" class="tab-btn" role="tab" aria-selected="false" data-tab="signals">訊號 {sig_tab_total}</button>
     </nav>
@@ -1791,7 +1839,7 @@ def main() -> None:
   <!-- TAB 1: OVERVIEW -->
   <section id="panel-overview" class="panel active" role="tabpanel">
     <div class="hero-head">
-      <h1 class="headline">滲透樣態從軍情洩密，擴散至政黨與基層金流</h1>
+      <h1 class="headline">27 年滲透全貌：從軍情洩密，擴散至政黨基層、半導體與海纜</h1>
       <div class="sub-line">已核實 <strong>{total_cases} 案</strong>（{total_sources} 筆原始來源）與 {total_signals} 則查證訊號橫跨陳、馬、蔡、賴四任政府（2000–2026）；點擊任一指標卡、年表長條或比例區塊皆可直接下鑽對應案件。</div>
     </div>
 
@@ -1828,6 +1876,20 @@ def main() -> None:
         <div class="kpi-meta">最長 <strong>{max_lag} 年</strong>・缺官方字號 {missing_docket}/{total_cases} 案</div>
         <div class="kpi-foot">IQR {lag_q1:.1f}–{lag_q3:.1f} 年 · 品質稽核指標</div>
       </button>
+    </div>
+
+    <!-- Layer 1: End-to-End Threat Flow Architecture Model (Sankey SVG) -->
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <div class="c-title">系統一體化滲透流向模型（境外來源 → 手法維度 → 台灣目標部門 → 司法結果）</div>
+          <div class="c-sub">全庫 {total_cases} 案結構化映射 · 點擊任一節點即 1:1 下鑽對應案件</div>
+        </div>
+        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 1 層</span>
+      </div>
+      <div class="flow-scroll">{model_flow_svg}</div>
+      <div class="mob-scroll-cue">← 左右滑動檢視 4 階段系統流向圖 →</div>
+      <div class="c-note">註：流向寬度嚴格等比於實際案件數；<code>外商經濟間諜*</code>（{total_cases} 案中 1 案）為台積電 2 奈米外商設備商洩密案（<code>CASE-2026-027</code>），納入國安法核心技術防線對照，與中共情治直接指揮案清楚區隔。</div>
     </div>
 
     <!-- Interactive Dual-Perspective Annual Timeline Chart -->
@@ -1909,8 +1971,8 @@ def main() -> None:
 
     <div class="card">
       <div class="c-title" style="margin-bottom:6px;">深度分析導航</div>
-      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">雙軌自動洞見引擎、演化鏈與 Fisher 敏感度檢定</div><div class="j-sub">近 90 天規則脈動 · AI 動態戰略簡報（案號防幻覺驗證）· 6 條跨時期演化鏈</div></div><span class="j-go">看洞見 ›</span></button>
-      <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">實體網絡圖譜（支援隱藏無罪案）與 8 手法互動熱圖</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 全庫實體關聯對照</div></div><span class="j-go">看結構 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">政黨暴露度中立模型、五領域演化矩陣與雙軌 AI 洞見</div><div class="j-sub">組織核心 vs 個人暴露對照 · 反過度推論防線 · 6 條演化鏈 · Fisher 檢定</div></div><span class="j-go">看洞見 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">實體網絡圖譜（支援隱藏無罪案）與 {len(all_tactics_sorted)} 手法互動熱圖</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 全庫實體關聯對照</div></div><span class="j-go">看結構 ›</span></button>
       <button type="button" class="jump-btn" data-jump-tab="signals"><div><div class="j-main">查證爭議訊號與 AI 回填待審分流</div><div class="j-sub">已查證訊號 {total_signals} 則 · 自動回填待人工複核 {total_pending} 則（支援搜尋與 CSV 升格）</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
     </div>
   </section>
@@ -1931,6 +1993,62 @@ def main() -> None:
     </div>
 
     {dual_auto_insight_card_html}
+
+    <!-- Layer 2: Non-Partisan Party & Organizational Exposure Model -->
+    <div class="card" data-ep-group="fact">
+      <div class="card-head">
+        <div>
+          <div class="c-title">政黨與組織暴露度中立量化模型（區分組織核心 vs 個別成員暴露）</div>
+          <div class="c-sub">點擊任一列 → 1:1 稽核該類別所有案件（含審理中與無罪對照）</div>
+        </div>
+        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 2 層</span>
+      </div>
+      <div class="model-split">
+        <div>
+          <div class="table-scroll">
+            <table class="ledger party-tbl" style="font-size:12.5px;">
+              <thead>
+                <tr>
+                  <th>政黨／組織類別與涉案節點層級</th>
+                  <th class="num">合計</th>
+                  <th class="num">定讞 A1</th>
+                  <th class="num">審理 A2</th>
+                  <th class="num">無罪 A3</th>
+                  <th class="num">處分 B</th>
+                </tr>
+              </thead>
+              <tbody>
+                {model_party_rows}
+              </tbody>
+            </table>
+          </div>
+          <div class="mob-scroll-cue">← 左右滑動檢視完整司法層級分布 →</div>
+          <div class="c-note">註：<code>CASE-2022-003</code>（前國會助理林雍達曾歷任跨藍綠立委辦公室）於藍／綠個人節點中均透明列出；基層村里長群已排除重複計入特定政黨列之案件。</div>
+        </div>
+        <div class="guardrail-box">
+          <span class="ep-tag ep-infer">◐ 方法論防線</span>
+          <h4>為何不能據此推論主流政黨「成為代理人／賣台」？</h4>
+          <ul class="guardrail-list">
+            <li><strong>① 跨藍、綠、白皆有暴露：</strong>實證庫顯示執政黨幕僚（總統府／外交部／立院助理）與在野黨候選人／黨代表同為滲透目標，反映的是<strong>權力、機密與選票節點導向</strong>，而非單一陣營獨有現象。</li>
+            <li><strong>② 個人違法 ≠ 政黨中央代理：</strong>司法認定「組織性代理」須具黨中央指揮鏈、財務依附或組織綱領受控等實證（如統促黨解散案仍待憲法法庭裁判）；將個別黨員或候選人涉案推論為整個政黨賣台，屬於<strong>生態謬誤</strong>。</li>
+            <li><strong>③ 嚴守無罪推定與右截斷：</strong>表內多位主流政黨個人節點（如徐春鶯、周曉芸、翁語含、盛礎纓、高金素梅）仍屬 <strong>A2 審理中</strong>，且同庫亦收錄 <strong>A3 無罪／不起訴確定</strong>案例（如王炳忠等 5 人、何建華、多起里長案）。</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- Layer 3: 5 Target Domains × 5 Eras Structural Shift Matrix -->
+    <div class="card" data-ep-group="fact">
+      <div class="card-head">
+        <div>
+          <div class="c-title">五大目標領域 × 五時期結構位移模型（2000–2026）</div>
+          <div class="c-sub">軍事單軸 → 政黨社團外溢 → 科技與海纜混合戰 · 點擊色塊或標籤下鑽</div>
+        </div>
+        <span class="ep-tag ep-fact" style="margin-right:0;">● 模型第 3 層</span>
+      </div>
+      <div class="de-list">{model_domain_shift}</div>
+      <div class="c-note">結構判讀：陳時期（100% 集中軍情／國軍／府院）與馬時期以傳統軍情為主；蔡時期擴散至國會與社團；賴時期已全面外溢至基層宮廟里長、政黨選舉，並首度出現<strong>半導體核心關鍵技術竊密</strong>（含丁小琥共諜網衍生之台積電「藍海計畫」案）與<strong>權宜輪拖斷海纜</strong>定罪案。</div>
+    </div>
 
     <div class="card">
       <div class="card-head">
@@ -1979,6 +2097,7 @@ def main() -> None:
         <button type="button" class="metric-chip" data-drill-group="underground">地下匯兌 <strong>{underground_cnt} 案</strong> ↗</button>
         <button type="button" class="metric-chip" data-drill-group="crypto">虛擬貨幣 <strong>{crypto_cnt} 案</strong> ↗</button>
         <button type="button" class="metric-chip" data-drill-group="media_cog">媒體認知 <strong>{media_cog_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="flow_d_tech">核心技術／海纜 <strong>{model_counts["tech_infra"]} 案</strong> ↗</button>
       </div>
 
       <div class="pillar-grid">
@@ -2038,7 +2157,7 @@ def main() -> None:
   <!-- TAB 3: STRUCTURE & CROSS-FILTER MATRIX -->
   <section id="panel-structure" class="panel" role="tabpanel">
     <div class="insight-strip">
-      <span class="ep-tag ep-infer">◐ 網絡×結構</span>上層<strong>關係網絡圖譜</strong>視覺化跨案關鍵中介者（Broker），並支援<strong>一鍵隱藏 A3 無罪案</strong>避免將無罪指控計入滲透密度；下層<strong>8 手法熱圖與共現</strong>呈現統計結構。
+      <span class="ep-tag ep-infer">◐ 網絡×結構</span>上層<strong>關係網絡圖譜</strong>視覺化跨案關鍵中介者（Broker），並支援<strong>一鍵隱藏 A3 無罪案</strong>避免將無罪指控計入滲透密度；下層<strong>{len(all_tactics_sorted)} 手法熱圖與共現</strong>呈現統計結構（含核心技術竊密與基礎設施破壞）。
     </div>
 
     <!-- Interactive Entity-Case Network Graph (Feature #2) -->
@@ -2269,7 +2388,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    人本互動設計檢核 v6.6（2000–2026 四任政府）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
+    首席設計師系統整合檢核 v7.0（2000–2026 四層滲透模型）：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -2599,10 +2718,16 @@ document.getElementById('pg-toggle-all').addEventListener('click', () => {{
 
 // Bind Cross-Filter Drilldown Triggers Across All Tabs
 document.querySelectorAll('[data-drill-reset]').forEach(el => el.addEventListener('click', () => drillToCases({{}})));
-document.querySelectorAll('[data-drill-group]').forEach(el => el.addEventListener('click', () => {{
-  const grp = CHIP_GROUPS[el.dataset.drillGroup];
-  if (grp) drillToCases({{ ids: grp.ids, idsLabel: grp.label }});
-}}));
+document.querySelectorAll('[data-drill-group]').forEach(el => {{
+  const run = () => {{
+    const grp = CHIP_GROUPS[el.dataset.drillGroup];
+    if (grp) drillToCases({{ ids: grp.ids, idsLabel: grp.label }});
+  }};
+  el.addEventListener('click', run);
+  if (el.getAttribute('tabindex') === '0') {{
+    el.addEventListener('keydown', e => {{ if (e.key === 'Enter' || e.key === ' ') {{ e.preventDefault(); run(); }} }});
+  }}
+}});
 document.querySelectorAll('[data-drill-year]').forEach(el => {{
   const run = () => drillToCases({{year: el.dataset.drillYear}});
   el.addEventListener('click', run);
@@ -2833,12 +2958,41 @@ function renderNetworkSVG() {{
       `<text class="net-case-lbl" y="-8" text-anchor="middle">${{esc(n.year)}} ${{esc(n.label)}}</text></g>`;
   }}).join('');
 
-  const labelsHtml = entNodes.map(n => {{
+  // Deterministic 2D label-capsule collision resolver so entity pills never overlap
+  const lblItems = entNodes.map(n => {{
     const pw = Math.max(44, n.label.length * 10.2 + 10);
-    const ly = n.y + n.r + 12;
-    return `<g class="net-lbl-pill" data-lid="${{esc(n.id)}}" transform="translate(${{n.x.toFixed(1)}},${{ly.toFixed(1)}})">` +
-      `<rect class="net-lbl-bg" x="${{(-pw / 2).toFixed(1)}}" y="-9.5" width="${{pw.toFixed(1)}}" height="14" rx="3.5"/>` +
-      `<text class="net-lbl" y="1" text-anchor="middle">${{esc(n.label)}}</text></g>`;
+    return {{ n, pw, ph: 15.5, x: n.x, y: n.y + n.r + 12 }};
+  }});
+  for (let pass = 0; pass < 40; pass++) {{
+    let moved = false;
+    for (let i = 0; i < lblItems.length; i++) {{
+      for (let j = i + 1; j < lblItems.length; j++) {{
+        const a = lblItems[i], b = lblItems[j];
+        const ox = (a.pw + b.pw) / 2 + 4 - Math.abs(b.x - a.x);
+        const oy = (a.ph + b.ph) / 2 + 2 - Math.abs(b.y - a.y);
+        if (ox > 0 && oy > 0) {{
+          moved = true;
+          if (oy <= ox) {{
+            const dy = (b.y >= a.y ? 1 : -1) * (oy / 2 + 0.6);
+            a.y -= dy; b.y += dy;
+          }} else {{
+            const dx = (b.x >= a.x ? 1 : -1) * (ox / 2 + 0.6);
+            a.x -= dx; b.x += dx;
+          }}
+        }}
+      }}
+    }}
+    lblItems.forEach(it => {{
+      it.x = Math.max(it.pw / 2 + 4, Math.min(NET_W - it.pw / 2 - 4, it.x));
+      it.y = Math.max(12, Math.min(NET_H - 8, it.y));
+    }});
+    if (!moved) break;
+  }}
+
+  const labelsHtml = lblItems.map(it => {{
+    return `<g class="net-lbl-pill" data-lid="${{esc(it.n.id)}}" transform="translate(${{it.x.toFixed(1)}},${{it.y.toFixed(1)}})">` +
+      `<rect class="net-lbl-bg" x="${{(-it.pw / 2).toFixed(1)}}" y="-9.5" width="${{it.pw.toFixed(1)}}" height="14" rx="3.5"/>` +
+      `<text class="net-lbl" y="1" text-anchor="middle">${{esc(it.n.label)}}</text></g>`;
   }}).join('');
 
   svg.innerHTML = `<g id="net-edges-g">${{edgesHtml}}</g><g id="net-nodes-g">${{nodesHtml}}</g><g id="net-labels-g">${{labelsHtml}}</g>`;
@@ -3477,7 +3631,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v6.6｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v7.0｜{total_cases} 案 / {total_sources} 來源 / {total_signals} 訊號 / {total_pending} 待審）")
 
 
 if __name__ == "__main__":

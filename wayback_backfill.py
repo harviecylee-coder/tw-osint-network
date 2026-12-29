@@ -40,12 +40,18 @@ PRESET_QUERIES: dict[str, list[str]] = {
         "軍情局 飛彈 共諜 定讞",
         "臥龍會 國軍 滲透 投降影片",
         "海巡 憲兵 資通電軍 共諜",
+        "國家情報工作法 洩密 判刑",
+        "妨害軍機治罪條例 刑法外患罪 共諜",
+        "調查局 國安局 中科院 洩密 共諜",
+        "共諜 追繳 退休金 停領月退俸",
+        "小額放款 地下錢莊 國軍 共諜",
     ],
     "village_chief": [
         "里長 招待 旅遊 反滲透法",
         "村里長 台辦 介選 起訴",
         "落地招待 里長 選罷法 判決",
         "里長 赴中 旅遊 無罪 刑事補償",
+        "選舉罷免法 反滲透法 定讞",
     ],
     "temple": [
         "宮廟 統戰 滲透 國安",
@@ -60,11 +66,27 @@ PRESET_QUERIES: dict[str, list[str]] = {
         "台商 發展組織 國安法 判刑",
         "退伍軍人協會 介選 反滲透法",
         "復康聯盟黨 和平統一黨 介選",
+        "國會助理 立委助理 共諜 國安法",
+        "新住民 同鄉會 反滲透法 起訴 判刑",
+        "虛擬貨幣 泰達幣 標會 地下匯兌 國安法",
     ],
     "media_cognitive": [
         "假民調 反滲透法 媒體 判刑",
         "主播 記者 共諜 國安法",
         "廣播 電台 中資 反滲透法 介選",
+        "網紅 直播主 自媒體 統戰 資金 介選",
+    ],
+    "tech_supply_chain": [
+        "國家核心關鍵技術 國安法 起訴 判刑",
+        "營業秘密法 域外使用 中資 挖角 起訴",
+        "兩岸人民關係條例 陸資 違法設點 IC設計 挖角",
+        "半導體 竊密 國安法 台積電 聯發科",
+    ],
+    "critical_infra": [
+        "權宜輪 海底電纜 斷纜 起訴 判刑",
+        "中資 貨輪 海纜 電信管理法 國安",
+        "無人機 軍事要塞 拍攝 中國 起訴",
+        "境外勢力 駭客 健保 政府 國安法",
     ],
 }
 
@@ -314,11 +336,11 @@ def main() -> None:
         "--preset",
         choices=["none", "all", *PRESET_QUERIES.keys()],
         default="none",
-        help="內建主題回溯題組（all / military / village_chief / temple / organization / media_cognitive）",
+        help="內建主題回溯題組（all / military / village_chief / temple / organization / media_cognitive / tech_supply_chain / critical_infra）",
     )
     parser.add_argument("--query", action="append", default=[], help="自訂回溯關鍵字（可多次指定，或用逗號分隔）")
     parser.add_argument("--url", action="append", default=[], help="要查 Wayback 快照的舊網址（可多次指定）")
-    parser.add_argument("--from-year", type=int, default=2012)
+    parser.add_argument("--from-year", type=int, default=2000)
     parser.add_argument("--to-year", type=int, default=2026)
     parser.add_argument("--window-years", type=int, default=5, help="Google News RSS 每次年份切片跨度（預設 5 年）")
     parser.add_argument("--max-per-window", type=int, default=15, help="每個年份切片最多收錄筆數")

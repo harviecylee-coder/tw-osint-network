@@ -1,4 +1,4 @@
-﻿source_id,case_id,source_type,publisher,title,published_date,url,url_hash,evidence_tier,retrieved_at
+source_id,case_id,source_type,publisher,title,published_date,url,url_hash,evidence_tier,retrieved_at
 SRC-00001,CASE-2010-001,NEWS_PRIMARY,關鍵評論網,前軍情局上校羅奇正涉共諜案判18年定讞,2015-11-24,https://www.thenewslens.com/article/31434,552d846cdb16,A1_判刑定讞,2026-12-28
 SRC-00002,CASE-2011-001,NEWS_PRIMARY,公視新聞,少將共諜案羅賢哲無期徒刑定讞,2012-04-27,https://news.pts.org.tw/article/208831,15fe7fdab32b,A1_判刑定讞,2026-12-28
 SRC-00003,CASE-2013-001,NEWS_PRIMARY,中央社CNA,退役海軍中將當共諜判刑定讞,2015-03-16,https://www.cna.com.tw/news/firstnews/201503165009.aspx,9a6e6368f30e,A1_判刑定讞,2026-12-28
@@ -150,3 +150,18 @@ SRC-00148,CASE-2014-005,NEWS_PRIMARY,自由時報,歷年中諜多非軍職刑期
 SRC-00149,CASE-2014-005,NEWS_PRIMARY,中時新聞網,總統府共諜案 王仁炳服刑年餘假釋（載王2年、陳8月定讞）,2014-05-09,https://www.chinatimes.com/realtimenews/20140509005932-260402,1a97db172e53,A1_判刑定讞,2026-12-29
 SRC-00150,CASE-2021-004,NEWS_PRIMARY,中央社CNA,退役中校藍彥逸涉共諜案 最高法院判有罪定讞,2021-05-10,https://www.cna.com.tw/news/asoc/202105100080.aspx,87814b6d0347,A1_判刑定讞,2026-12-29
 SRC-00151,CASE-2021-004,NEWS_PRIMARY,自由時報,退役中校藍彥逸當共諜判2年3月定讞須入獄,2021-05-10,https://news.ltn.com.tw/news/society/breakingnews/3526658,282984af15ad,A1_判刑定讞,2026-12-29
+SRC-00152,CASE-2020-004,NEWS_PRIMARY,中央社,中校邊鵬涉共諜案遭追繳近百萬退休金興訟敗訴,2023-04-02,https://www.cna.com.tw/news/asoc/202304020028.aspx,e749d4bb0fc9,A1_判刑定讞,2026-12-29
+SRC-00153,CASE-2020-004,NEWS_PRIMARY,自由時報,情報官淪共諜討退休金敗訴確定,2023-06-24,https://news.ltn.com.tw/news/politics/paper/1590166,2df0d26b3178,A1_判刑定讞,2026-12-29
+SRC-00154,CASE-2021-005,NEWS_PRIMARY,ETtoday新聞雲,工黨主席鄭昭明父子涉共諜案收現金、名錶遭判刑並獲緩刑定讞,2021-09-13,https://www.ettoday.net/news/20210913/2078175.htm,41f87a6fe29a,A1_判刑定讞,2026-12-29
+SRC-00155,CASE-2021-005,NEWS_PRIMARY,自由時報,中校退休當共諜緩刑確定想討退休金被打臉,2023-01-12,https://news.ltn.com.tw/news/society/breakingnews/4182903,4a0c3bd24145,A1_判刑定讞,2026-12-29
+SRC-00156,CASE-2022-003,COURT_PRESS,司法院,本院109年度訴字第772號違反國安法案件新聞稿,2021-05-10,https://www.judicial.gov.tw/tw/cp-1888-423623-f3371-1.html,d0acf01d0593,A1_判刑定讞,2026-12-29
+SRC-00157,CASE-2022-003,NEWS_PRIMARY,中央社,前國會助理陳惟仁涉共諜案判刑10月定讞,2022-02-16,https://www.cna.com.tw/news/asoc/202202160061.aspx,7a7c7f7f9235,A1_判刑定讞,2026-12-29
+SRC-00158,CASE-2022-004,COURT_PRESS,司法院,臺灣高等法院高雄分院111年度上訴字第686號國家安全法案件新聞稿,2022-10-25,https://www.judicial.gov.tw/tw/cp-1888-738003-31173-1.html,5fe8ccfb2101,A1_判刑定讞,2026-12-29
+SRC-00159,CASE-2022-004,NEWS_PRIMARY,中央社,海軍2退役軍官遭滲透成共諜1人改判獲緩刑4年,2022-10-25,https://www.cna.com.tw/news/asoc/202210250150.aspx,94999f8326b0,A1_判刑定讞,2026-12-29
+SRC-00160,CASE-2025-016,COURT_PRESS,司法院,臺灣高等法院臺南分院114年度上訴字第1395號被告王玉亮違反電信管理法案件新聞稿,2025-08-29,https://www.judicial.gov.tw/tw/cp-1888-1395515-e9707-1.html,0d666e845dd8,A1_判刑定讞,2026-12-29
+SRC-00161,CASE-2025-016,NEWS_PRIMARY,中央社,中資背景宏泰輪毀台澎海纜中國船長二審仍判3年,2025-08-29,https://www.cna.com.tw/news/asoc/202508290209.aspx,5d9e4f34f628,A1_判刑定讞,2026-12-29
+SRC-00162,CASE-2026-026,NEWS_PRIMARY,中央社,台積電副理涉關鍵技術意圖外流中國檢方起訴求刑7年,2026-07-20,https://www.cna.com.tw/news/asoc/202607200248.aspx,06594b5d1987,A2_起訴或審理中,2026-12-29
+SRC-00163,CASE-2026-026,NEWS_PRIMARY,中央社,涉關鍵技術意圖外流中國前台積電副理移審法院,2026-07-22,https://www.cna.com.tw/news/asoc/202607220067.aspx,1d7720e9a669,A2_起訴或審理中,2026-12-29
+SRC-00164,CASE-2026-026,NEWS_PRIMARY,自由財經,竊半導體機密提供中國台積電前副理起訴求處7年刑,2026-07-21,https://ec.ltn.com.tw/article/paper/1763407,3303b4b77d4f,A2_起訴或審理中,2026-12-29
+SRC-00165,CASE-2026-027,COURT_PRESS,司法院,智慧財產及商業法院115年度刑國營訴字第1號被告陳力銘等被訴違反國家安全法等案件判決新聞稿,2026-04-27,https://www.judicial.gov.tw/tw/cp-1888-1534131-c9241-1.html,27e07ac18b64,A1_判刑定讞,2026-12-29
+SRC-00166,CASE-2026-027,NEWS_PRIMARY,中央社,台積電2奈米洩密案離職工程師陳力銘違反國安法等罪判10年,2026-04-27,https://www.cna.com.tw/news/asoc/202604270073.aspx,2b53dd984b4a,A1_判刑定讞,2026-12-29
