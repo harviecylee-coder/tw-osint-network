@@ -32,42 +32,50 @@ TAIPEI_TZ = timezone(timedelta(hours=8))
 DATA_DIR = Path("data")
 CASES_PATH = DATA_DIR / "cases_all_v4.csv"
 SIGNALS_PATH = DATA_DIR / "signals_all_v2.csv"
+SOURCES_PATH = DATA_DIR / "sources_all_v4.csv"
+ENTITIES_PATH = DATA_DIR / "entities_seed_v1.csv"
+EDGES_PATH = DATA_DIR / "edges_seed_v1.csv"
+AUDIT_PATH = DATA_DIR / "source_audit.csv"
 PENDING_PATH = DATA_DIR / "pending_review.jsonl"
 OUT_PATH = DATA_DIR / "ai_insights.json"
+PROMPT_VERSION = "v9.2"
+OFFICIAL_SRC_TYPES = {"JUDICIAL_DOC", "COURT_PRESS", "JUDICIAL_OFFICIAL", "GOV_REPORT", "GOV_OFFICIAL"}
 
 SYSTEM_PROMPT = """你是一位嚴謹的台灣國安司法與公開來源情報（OSINT）首席方法論分析師。
-你的任務是閱讀系統剛計算完成的「最新統計快照、Fisher 敏感度檢定與近期案件清單」，產出一份結構化、克制且可稽核的動態情勢簡報。
+你的任務是閱讀系統剛計算完成的「最新統計快照、Fisher 敏感度檢定、實證人際金流關係鏈摘要、指標司法字號與近期案件清單」，產出一份結構化、克制且可稽核的動態情勢簡報。
 資料涵蓋 2000–2026 年陳水扁（2000-2008_陳時期）、馬英九（2008-2016_馬時期）、蔡英文（2016-2024_蔡時期）、賴清德（2024-2026_賴時期）四任政府，另有始發與結案跨越政權交替之「跨時期」案件；請兼顧近期動態與 2000 年以來的長期演化脈絡。
 
 必須嚴格遵守以下知識論紀律：
 1. 一律使用台灣繁體中文，語氣客觀、審慎、精煉，避免情緒性或誇大字眼。
 2. 嚴守無罪推定：標記為 A2_起訴或審理中 的案件與 disputed 訊號只能寫「檢方指控／審理中／涉案」，絕不可寫成已定罪；標記為 A3_不起訴或無罪確定 的案件須承認舉證不足或無罪結果。
-3. 禁止編造任何案號或案件編號：所有 cited_case_ids 必須嚴格選自輸入清單中實際存在的 CASE-YYYY-NNN，不得杜撰。
+3. 禁止編造任何案號、判決字號或案件編號：所有 cited_case_ids 必須嚴格選自輸入清單中實際存在的 CASE-YYYY-NNN，不得杜撰。
 4. 嚴禁犯法制創設謬誤：反滲透法於 2020 年 1 月施行，陳／馬時期 0% 屬結構性零，不可據此推論早期完全無介選；2000–2008 年新聞數位庫存較稀疏，早期案量偏低可能反映資料可得性而非實際滲透強度；亦不可把「累計起訴中已定讞比例」直接當作最終結案定罪率（須留意右截斷）。
 5. 必須提出具建設性的「反證／競爭假說」（如執法密度變化、選舉週期檢舉潮、媒體近因偏誤、司法審理時滯），協助讀者避免過度推論。
 6. 嚴守政黨中立與防生態謬誤：藍、綠、白主流政黨皆存在個別黨員、幕僚或候選人涉案暴露，嚴禁將個人節點涉案過度推論為任何主流政黨整體「賣台」或「成為代理人」，須明確區隔個別人員違法與組織核心系統性涉案；對於外商設備商營業秘密案（如東京威力科創案），亦須明確區隔其與中共情治指揮案之性質差異。
-7. 區辨「前導統戰鋪網」與「司法爆發時差」：宮廟（2009 媽祖週、2014 兩岸交流基地、2018 宗教局併統戰部）與里長（2015 平潭交流、2016 北市百名里長赴滬、2017 一代一線、2019 社區助理開罰）皆有長達 10–16 年的前導統戰訊號，至 2020《反滲透法》與 2022《國安法》核心技術修法後才大規模進入檢調偵審；解讀 2023–2026 案量攀升時須兼顧此一歷史前導與法制時差。"""
+7. 區辨「前導統戰鋪網」與「司法爆發時差」：宮廟（2009 媽祖週、2014 兩岸交流基地、2018 宗教局併統戰部）與里長（2015 平潭交流、2016 北市百名里長赴滬、2017 一代一線、2019 社區助理開罰）皆有長達 10–16 年的前導統戰訊號，至 2020《反滲透法》與 2022《國安法》核心技術修法後才大規模進入檢調偵審；解讀 2023–2026 案量攀升時須兼顧此一歷史前導與法制時差。
+8. 嚴守跨時期反歸因紀律：引用輸入之 anti_attribution_era_split 數據（賴時期多數案件實始發於 2024 年以前），避免將「於特定任期內揭露或定讞」簡化歸因為該任期新發生之滲透，須同步呈現跨政權潛伏與偵審時滯。
+9. 深度整合人際金流關係鏈與 2026 指標司法見解：善用輸入之 forensic_audit_depth、verified_relation_chains_summary 與 landmark_judicial_dockets，將幫派雙棲橋接（太陽聯盟現役軍人投降片與四海幫網軍案）、丁小琥跨界情報地下匯兌網外溢至台積電「藍海計畫」、金流四代演化（地下匯兌→USDT→標會），以及 2026 反滲透法終審見解轉折（如最高法院定讞認定境外敵對勢力、更一審逆轉有罪與撤銷無罪發回，並與無罪確定案平衡對照）有機融入分析中。"""
 
 INSIGHTS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "executive_brief": {
             "type": "string",
-            "description": "100至170字之當期整體情勢摘要，須精準引用輸入數據與近期脈動。",
+            "description": "110至190字之當期整體情勢摘要，須精準引用輸入數據、稽核深度、反歸因比例與近期脈動。",
         },
         "emerging_patterns": {
             "type": "array",
             "items": {
                 "type": "object",
                 "properties": {
-                    "title": {"type": "string", "description": "12至22字之趨勢標題"},
+                    "title": {"type": "string", "description": "12至24字之趨勢標題"},
                     "epistemic_level": {
                         "type": "string",
                         "enum": ["推論", "待驗"],
                     },
                     "analysis": {
                         "type": "string",
-                        "description": "80至160字之結構化推理，須區分定讞與審理中狀態。",
+                        "description": "90至170字之結構化推理，須整合實證關係鏈或指標司法見解，並嚴格區分定讞與審理中狀態。",
                     },
                     "cited_case_ids": {
                         "type": "array",
@@ -96,14 +104,14 @@ INSIGHTS_SCHEMA: dict[str, Any] = {
                 "type": "object",
                 "properties": {
                     "angle": {"type": "string", "description": "替代假說或偏差來源名稱"},
-                    "explanation": {"type": "string", "description": "50至110字說明此因子如何影響數據解讀"},
+                    "explanation": {"type": "string", "description": "55至120字說明此因子如何影響數據解讀"},
                 },
                 "required": ["angle", "explanation"],
             },
         },
         "confidence_note": {
             "type": "string",
-            "description": "40至90字之知識論免責與資料邊界聲明。",
+            "description": "45至95字之知識論免責與資料邊界聲明。",
         },
     },
     "required": [
@@ -129,8 +137,20 @@ def count_pending(path: Path) -> int:
     return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
 
 
-def compute_fingerprint(cases: list[dict[str, str]], signals: list[dict[str, str]]) -> str:
+def compute_fingerprint(
+    cases: list[dict[str, str]],
+    signals: list[dict[str, str]],
+    edges: list[dict[str, str]] | None = None,
+    sources: list[dict[str, str]] | None = None,
+) -> str:
+    """全庫連動指紋：涵蓋案件、判決字號、前導訊號、實證人際金流鏈與一手來源類型。"""
+    if edges is None:
+        edges = read_csv_safe(EDGES_PATH)
+    if sources is None:
+        sources = read_csv_safe(SOURCES_PATH)
+
     h = hashlib.sha256()
+    h.update(f"prompt_ver:{PROMPT_VERSION}\n".encode("utf-8"))
     for c in sorted(cases, key=lambda x: x.get("case_id", "")):
         row = "|".join(
             [
@@ -139,6 +159,7 @@ def compute_fingerprint(cases: list[dict[str, str]], signals: list[dict[str, str
                 c.get("incident_start_year", ""),
                 c.get("disclosure_date", ""),
                 c.get("evidence_tier", ""),
+                c.get("docket_no", ""),
                 c.get("tactic_tags", ""),
                 c.get("legal_statutes", ""),
                 c.get("judicial_outcome", ""),
@@ -154,6 +175,39 @@ def compute_fingerprint(cases: list[dict[str, str]], signals: list[dict[str, str
                 s.get("dispute_status", ""),
                 s.get("promoted_case_id", ""),
                 s.get("signal_title", ""),
+            ]
+        )
+        h.update(row.encode("utf-8"))
+        h.update(b"\n")
+    for ed in sorted(
+        edges,
+        key=lambda x: (
+            x.get("edge_id", ""),
+            x.get("case_id", ""),
+            x.get("source_entity_id", ""),
+            x.get("target_entity_id", ""),
+        ),
+    ):
+        row = "|".join(
+            [
+                ed.get("edge_id", ""),
+                ed.get("case_id", ""),
+                ed.get("source_entity_id", ""),
+                ed.get("relation_type", ""),
+                ed.get("target_entity_id", ""),
+                (ed.get("evidence_quote") or "")[:60],
+            ]
+        )
+        h.update(row.encode("utf-8"))
+        h.update(b"\n")
+    for src in sorted(sources, key=lambda x: (x.get("source_id", ""), x.get("case_id", ""), x.get("url", ""))):
+        row = "|".join(
+            [
+                src.get("source_id", ""),
+                src.get("case_id", ""),
+                src.get("source_type", ""),
+                src.get("evidence_tier", ""),
+                src.get("url", ""),
             ]
         )
         h.update(row.encode("utf-8"))
@@ -179,8 +233,22 @@ def build_evidence_snapshot(
     cases: list[dict[str, str]],
     signals: list[dict[str, str]],
     pending_cnt: int,
+    edges: list[dict[str, str]] | None = None,
+    entities: list[dict[str, str]] | None = None,
+    sources: list[dict[str, str]] | None = None,
+    audits: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
+    if edges is None:
+        edges = read_csv_safe(EDGES_PATH)
+    if entities is None:
+        entities = read_csv_safe(ENTITIES_PATH)
+    if sources is None:
+        sources = read_csv_safe(SOURCES_PATH)
+    if audits is None:
+        audits = read_csv_safe(AUDIT_PATH)
+
     cases_sorted = sorted(cases, key=lambda c: c.get("disclosure_date", ""), reverse=True)
+    case_by_id = {c.get("case_id", ""): c for c in cases}
     latest_date_str = cases_sorted[0].get("disclosure_date", "") if cases_sorted else ""
     cutoff_90 = ""
     if len(latest_date_str) == 10:
@@ -210,6 +278,141 @@ def build_evidence_snapshot(
         for i in range(len(ts)):
             for j in range(i + 1, len(ts)):
                 pairs[(ts[i], ts[j])] += 1
+
+    # Forensic audit depth & anti-attribution era split (v9.2 full-database linkage)
+    docket_cases = sum(1 for c in cases if (c.get("docket_no") or "").strip())
+    a1_total = sum(1 for c in cases if c.get("evidence_tier") == "A1_判刑定讞")
+    a1_docket_cases = sum(
+        1 for c in cases if c.get("evidence_tier") == "A1_判刑定讞" and (c.get("docket_no") or "").strip()
+    )
+    official_primary_sources = sum(1 for s in sources if s.get("source_type", "") in OFFICIAL_SRC_TYPES)
+    edges_covered_cases = len({ed.get("case_id", "") for ed in edges if ed.get("case_id")})
+    audit_live_200 = sum(1 for r in audits if r.get("audit_status") == "LIVE_200")
+    audit_dead_404 = sum(1 for r in audits if r.get("audit_status") == "DEAD_404")
+    audit_bot_blocked = sum(1 for r in audits if r.get("audit_status") == "BOT_BLOCKED")
+
+    forensic_audit_depth = {
+        "docket_cases": f"{docket_cases}/{len(cases)}",
+        "a1_docket_cases": f"{a1_docket_cases}/{a1_total}",
+        "official_primary_sources": official_primary_sources,
+        "total_case_sources": len(sources),
+        "verified_edges_count": len(edges),
+        "edges_covered_cases": edges_covered_cases,
+        "entities_count": len(entities),
+        "url_audit": {
+            "total": len(audits),
+            "live_200": audit_live_200,
+            "dead_404": audit_dead_404,
+            "bot_blocked": audit_bot_blocked,
+        },
+    }
+
+    lai_cases = [c for c in cases if c.get("era_period") == "2024-2026_賴時期"]
+    lai_pre2024_start = sum(
+        1 for c in lai_cases if (c.get("incident_start_year") or "").isdigit() and int(c["incident_start_year"]) <= 2023
+    )
+    lai_a2_pending = sum(1 for c in lai_cases if c.get("evidence_tier") == "A2_起訴或審理中")
+    anti_attribution_era_split = {
+        "lai_era_total": len(lai_cases),
+        "lai_started_pre_2024": lai_pre2024_start,
+        "lai_started_pre_2024_pct": round(lai_pre2024_start / len(lai_cases) * 100, 1) if lai_cases else 0.0,
+        "lai_started_2024_or_later": len(lai_cases) - lai_pre2024_start,
+        "lai_a2_pending": lai_a2_pending,
+        "note": "賴時期多數案件始發於2016-2023年，屬跨政權潛伏與偵審時滯，不可簡化為單一政權因果。",
+    }
+
+    # Verified directed relation chains summary (dynamically built from edges_seed_v1.csv)
+    ent_by_id = {e.get("entity_id", ""): e for e in entities}
+    rel_type_counts = collections.Counter(ed.get("relation_type", "") for ed in edges if ed.get("relation_type"))
+    ent_deg: collections.Counter = collections.Counter()
+    ent_cases: dict[str, set[str]] = collections.defaultdict(set)
+    chain_items: list[dict[str, str]] = []
+    for ed in edges:
+        cid = ed.get("case_id", "")
+        se = ent_by_id.get(ed.get("source_entity_id", ""), {})
+        te = ent_by_id.get(ed.get("target_entity_id", ""), {})
+        s_name = se.get("canonical_name", "")
+        t_name = te.get("canonical_name", "")
+        if not (cid and s_name and t_name):
+            continue
+        ent_deg[ed.get("source_entity_id", "")] += 1
+        ent_deg[ed.get("target_entity_id", "")] += 1
+        ent_cases[ed.get("source_entity_id", "")].add(cid)
+        ent_cases[ed.get("target_entity_id", "")].add(cid)
+        c_meta = case_by_id.get(cid, {})
+        chain_items.append(
+            {
+                "case_id": cid,
+                "disclosure_date": c_meta.get("disclosure_date", ""),
+                "tier": c_meta.get("evidence_tier", ""),
+                "chain": f"{s_name} --[{ed.get('relation_type', '')}]--> {t_name}",
+                "years": (
+                    f"{ed.get('rel_start_year','')}-{ed.get('rel_end_year','')}"
+                    if ed.get("rel_start_year") and ed.get("rel_end_year") and ed.get("rel_start_year") != ed.get("rel_end_year")
+                    else (ed.get("rel_start_year") or ed.get("rel_end_year") or "")
+                ),
+                "evidence_quote": (ed.get("evidence_quote") or "")[:95],
+            }
+        )
+
+    top_hubs = []
+    for eid, deg in ent_deg.most_common(8):
+        em = ent_by_id.get(eid, {})
+        top_hubs.append(
+            {
+                "name": em.get("canonical_name", ""),
+                "role": em.get("affiliation_hint", ""),
+                "edges": deg,
+                "cases": sorted(ent_cases.get(eid, set())),
+            }
+        )
+
+    # Select up to 20 representative recent & high-signal chains across distinct cases
+    chain_items.sort(key=lambda x: (x["disclosure_date"], x["case_id"]), reverse=True)
+    selected_chains: list[dict[str, str]] = []
+    per_case_cap: collections.Counter = collections.Counter()
+    for ch in chain_items:
+        if per_case_cap[ch["case_id"]] >= 2:
+            continue
+        selected_chains.append(
+            {
+                "case_id": ch["case_id"],
+                "tier": ch["tier"],
+                "chain": ch["chain"],
+                "years": ch["years"],
+                "evidence": ch["evidence_quote"],
+            }
+        )
+        per_case_cap[ch["case_id"]] += 1
+        if len(selected_chains) >= 20:
+            break
+
+    verified_relation_chains_summary = {
+        "total_edges": len(edges),
+        "covered_cases": edges_covered_cases,
+        "relation_type_counts": dict(rel_type_counts.most_common()),
+        "top_hub_entities": top_hubs,
+        "key_recent_chains": selected_chains,
+    }
+
+    # Landmark judicial dockets (dynamically extracted from verified docket_no entries)
+    landmark_keywords = ("台上", "更一", "刑國營訴", "智商", "國訴", "國上訴")
+    landmark_judicial_dockets = [
+        {
+            "case_id": c.get("case_id", ""),
+            "title": c.get("case_title", ""),
+            "tier": c.get("evidence_tier", ""),
+            "disclosure_date": c.get("disclosure_date", ""),
+            "docket_no": c.get("docket_no", ""),
+            "outcome": (c.get("judicial_outcome") or "")[:110],
+        }
+        for c in cases_sorted
+        if (c.get("docket_no") or "").strip()
+        and (
+            (c.get("disclosure_date") or "") >= "2025-01-01"
+            or any(k in (c.get("docket_no") or "") for k in landmark_keywords)
+        )
+    ][:20]
 
     # Fisher sensitivity summary (Pre-2016 Chen+Ma vs Post-2016 Tsai+Lai)
     ma_all = [c for c in cases if c.get("era_period") in ("2000-2008_陳時期", "2008-2016_馬時期")]
@@ -250,9 +453,10 @@ def build_evidence_snapshot(
             "start_year": c.get("incident_start_year", ""),
             "disclosure_date": c.get("disclosure_date", ""),
             "tier": c.get("evidence_tier", ""),
+            "docket_no": c.get("docket_no", ""),
             "tactics": c.get("tactic_tags", ""),
             "statutes": c.get("legal_statutes", ""),
-            "outcome": (c.get("judicial_outcome") or "")[:90],
+            "outcome": (c.get("judicial_outcome") or "")[:95],
         }
         for c in cases_sorted[:24]
     ]
@@ -322,6 +526,8 @@ def build_evidence_snapshot(
         "as_of_disclosure_date": latest_date_str,
         "total_cases": len(cases),
         "total_signals": len(signals),
+        "forensic_audit_depth": forensic_audit_depth,
+        "anti_attribution_era_split": anti_attribution_era_split,
         "signals_by_era": signals_by_era,
         "domain_counts_v8": domain_counts_v8,
         "empirical_incubation_latency_mwu": latency_mwu,
@@ -351,6 +557,8 @@ def build_evidence_snapshot(
         },
         "fisher_comparison": "陳+馬（2000–2016）vs 蔡+賴（2016–2026）",
         "fisher_sensitivity": fisher_summary,
+        "verified_relation_chains_summary": verified_relation_chains_summary,
+        "landmark_judicial_dockets": landmark_judicial_dockets,
         "latest_24_cases": latest_cases_compact,
         "early_origin_cases_2000_2007": early_origin_cases,
         "precursor_signals_2003_2024": precursor_signals_compact,
@@ -441,10 +649,17 @@ def call_gemini_insights(snapshot: dict[str, Any], api_key: str, candidate_model
 
     client = genai.Client(api_key=api_key)
     user_prompt = (
-        "以下是 TW-OSINT 台灣國安與滲透公開司法案件資料庫的最新統計快照與近期案件清單（JSON）。\n"
-        "請嚴格依據這些實證數字與案號，產出：\n"
-        "1) 1 段當期整體情勢摘要（executive_brief）\n"
-        "2) 3 項當前最值得注意的新興／演變型態（emerging_patterns，每項引用 1–4 個真實存在的 CASE-* 編號；其中至少 1 項須連結 2000–2008 陳時期始發案件與近期型態的長期演化）\n"
+        "以下是 TW-OSINT 台灣國安與滲透公開司法案件資料庫的最新全庫連動統計快照（JSON），包含：\n"
+        "- forensic_audit_depth（官方判決字號數、一手司法來源數、實證人際金流關係鏈數與死鏈稽核）\n"
+        "- anti_attribution_era_split（賴時期始發於 2024 前比例與審理中右截斷）\n"
+        "- verified_relation_chains_summary（59 條有向人際／金流／幫派／情報鏈與核心樞紐）\n"
+        "- landmark_judicial_dockets（2025–2026 指標最高法院／高分院／智商院字號與要旨）\n"
+        "- Fisher 敏感度檢定、潛伏期 Mann-Whitney U 檢定、2000–2007 早期始發案與五大領域前導訊號。\n\n"
+        "請嚴格依據這些實證數字、字號與案號，產出：\n"
+        "1) 1 段當期整體情勢摘要（executive_brief，須整合稽核深度、反歸因拆解與近期脈動）\n"
+        "2) 3 項當前最值得注意的新興／演變型態（emerging_patterns，每項引用 1–4 個真實存在的 CASE-* 編號；"
+        "其中至少 1 項須結合人際金流關係鏈〔如幫派雙棲橋接、丁小琥跨界情報與台積電藍海計畫、金流四代演化〕，"
+        "至少 1 項須結合 2026 指標司法字號見解轉折並對照無罪確定案，且整體須呼應 2000–2008 早期始發案至近期的跨時期演化）\n"
         "3) 3 項後續關鍵觀測指標與觸發條件（watch_indicators）\n"
         "4) 2 項重要的反證／競爭假說（counter_hypotheses）\n"
         "5) 1 句知識論邊界聲明（confidence_note）\n\n"
@@ -484,18 +699,31 @@ def main() -> None:
 
     cases = read_csv_safe(CASES_PATH)
     signals = read_csv_safe(SIGNALS_PATH)
+    sources = read_csv_safe(SOURCES_PATH)
+    entities = read_csv_safe(ENTITIES_PATH)
+    edges = read_csv_safe(EDGES_PATH)
+    audits = read_csv_safe(AUDIT_PATH)
     pending_cnt = count_pending(PENDING_PATH)
     if not cases:
         print("[WARN] 找不到主庫案件 cases_all_v4.csv，略過生成。")
         return
 
-    fingerprint = compute_fingerprint(cases, signals)
+    fingerprint = compute_fingerprint(cases, signals, edges, sources)
     valid_case_ids = {c.get("case_id", "") for c in cases if c.get("case_id")}
-    snapshot = build_evidence_snapshot(cases, signals, pending_cnt)
+    snapshot = build_evidence_snapshot(cases, signals, pending_cnt, edges, entities, sources, audits)
 
     if args.dry_run:
-        print(f"[DRY-RUN] fingerprint={fingerprint}, cases={len(cases)}, recent_90d={snapshot['recent_90d']['count']}")
-        print(json.dumps(snapshot["recent_90d"], ensure_ascii=False, indent=2))
+        print(
+            f"[DRY-RUN] fingerprint={fingerprint}, prompt={PROMPT_VERSION}, cases={len(cases)}, "
+            f"dockets={snapshot['forensic_audit_depth']['docket_cases']}, "
+            f"edges={len(edges)}, sources={len(sources)}, recent_90d={snapshot['recent_90d']['count']}"
+        )
+        print(json.dumps({
+            "forensic_audit_depth": snapshot["forensic_audit_depth"],
+            "anti_attribution_era_split": snapshot["anti_attribution_era_split"],
+            "chains_selected": len(snapshot["verified_relation_chains_summary"]["key_recent_chains"]),
+            "landmark_dockets": len(snapshot["landmark_judicial_dockets"]),
+        }, ensure_ascii=False, indent=2))
         return
 
     # Smart change detection: skip API call when fingerprint matches an existing valid Gemini briefing
@@ -508,7 +736,7 @@ def main() -> None:
                 and existing.get("engine") == "gemini"
             ):
                 print(
-                    f"[SKIP] 主庫資料未異動（fingerprint={fingerprint}，{len(cases)} 案），"
+                    f"[SKIP] 主庫資料未異動（fingerprint={fingerprint}，{len(cases)} 案 / {len(edges)} 鏈），"
                     f"沿用 {existing.get('generated_at')} 生成之 AI 簡報。"
                 )
                 return
@@ -538,7 +766,8 @@ def main() -> None:
         cleaned, val_report = validate_and_sanitize(raw_out, valid_case_ids)
         now_ts = datetime.now(TAIPEI_TZ).strftime("%Y-%m-%d %H:%M CST")
         payload = {
-            "schema_version": "1.0",
+            "schema_version": "1.1",
+            "prompt_version": PROMPT_VERSION,
             "status": "ok",
             "engine": "gemini",
             "model": used_model,
@@ -546,6 +775,9 @@ def main() -> None:
             "dataset_fingerprint": fingerprint,
             "case_count": len(cases),
             "signal_count": len(signals),
+            "edge_count": len(edges),
+            "docket_count": sum(1 for c in cases if (c.get("docket_no") or "").strip()),
+            "official_source_count": snapshot["forensic_audit_depth"]["official_primary_sources"],
             "pending_count": pending_cnt,
             "latest_disclosure_date": snapshot["as_of_disclosure_date"],
             "recent_90d_count": snapshot["recent_90d"]["count"],

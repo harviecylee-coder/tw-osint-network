@@ -635,45 +635,49 @@ def main() -> None:
           </div>
         </div>
         <div class="chain-item">
-          <div class="chain-head"><strong>宗教／社團掩護 → 現役軍士官滲透鏈</strong><span>以媽祖交流、宮廟問事與政黨外圍接觸退／現役軍人</span></div>
+          <div class="chain-head"><strong>宗教／幫派掩護 → 軍人與半導體跨界滲透鏈</strong><span>以媽祖交流、宮廟問事與黑幫放款接觸軍人，同一情報網並延伸至半導體核心技術</span></div>
           <div class="chain-track">
             {chain_node("2024", "屈宏義復康聯盟黨", "tone-risk", target_case="CASE-2024-001")}
             <span class="cn-arr">→</span>
-            {chain_node("2025", "國安局宮廟警示", "tone-warn", target_sig="SIG-2025-002")}
+            {chain_node("2025", "李慧馨瑞磘宮・太陽聯盟定讞", "tone-risk", target_case="CASE-2025-005")}
             <span class="cn-arr">→</span>
-            {chain_node("2026", "丁小琥媽祖交流網", "tone-risk", target_case="CASE-2026-007")}
+            {chain_node("2026", "丁小琥媽祖網(1112萬)", "tone-risk", target_case="CASE-2026-007")}
             <span class="cn-arr">→</span>
             {chain_node("2026", "周宇平空軍上校案", "tone-warn", target_case="CASE-2026-008")}
             <span class="cn-arr">→</span>
-            {chain_node("2026", "台積電藍海計畫竊密", "tone-warn", target_case="CASE-2026-026")}
+            {chain_node("2026", "陳志堅藍海計畫(115刑國營訴2)", "tone-warn", target_case="CASE-2026-026")}
           </div>
         </div>
         <div class="chain-item">
-          <div class="chain-head"><strong>新住民組織／政黨候選人反滲透法演進鏈</strong><span>從無罪發回更審到重判定讞，劃出境外資金與網軍介選司法紅線</span></div>
+          <div class="chain-head"><strong>反滲透法與新住民／基層司法紅線演進鏈</strong><span>2026 年終審明確定義「境外敵對勢力」、更一審逆轉維持有罪，劃出資金與網軍紅線</span></div>
           <div class="chain-track">
-            {chain_node("2026", "周滿芝國安法8年定讞", "tone-risk", target_case="CASE-2026-019")}
+            {chain_node("2026", "張存逢4年6月定讞(114台上5913)", "tone-risk", target_case="CASE-2026-017")}
             <span class="cn-arr">→</span>
-            {chain_node("2026", "馬治薇泰達幣2年8月定讞", "tone-risk", target_case="CASE-2026-020")}
+            {chain_node("2026", "周滿芝8年定讞(115台上2886)", "tone-risk", target_case="CASE-2026-019")}
             <span class="cn-arr">→</span>
-            {chain_node("2026", "徐春鶯一審7年", "tone-warn", target_case="CASE-2026-023")}
+            {chain_node("2026", "馬治薇USDT定讞(115台上497)", "tone-risk", target_case="CASE-2026-020")}
             <span class="cn-arr">→</span>
-            {chain_node("2026", "周曉芸網軍案起訴", "tone-warn", target_case="CASE-2026-025")}
-            <span class="cn-arr">⇢</span>
-            {chain_node("2026", "林乃立20萬交保", "tone-warn", target_sig="SIG-2026-008")}
+            {chain_node("2026", "林雪峰定讞(114台上6571)", "tone-risk", target_case="CASE-2026-021")}
+            <span class="cn-arr">→</span>
+            {chain_node("2026", "徐春鶯一審7年(115訴368)", "tone-warn", target_case="CASE-2026-023")}
+            <span class="cn-arr">→</span>
+            {chain_node("2026", "蘇惠美更一審有罪(115國選上更一1)", "tone-warn", target_case="CASE-2025-011")}
+            <span class="cn-arr">→</span>
+            {chain_node("2026", "周曉芸四海幫網軍案", "tone-warn", target_case="CASE-2026-025")}
           </div>
         </div>
         <div class="chain-item">
-          <div class="chain-head"><strong>同案系／同人物跨時期司法對照</strong><span>對照有罪確定、無罪確定與另案偵辦的舉證邊界</span></div>
+          <div class="chain-head"><strong>同案系／同人物跨時期司法對照</strong><span>對照有罪確定、無罪獲刑補與最高法院發回更審的舉證邊界</span></div>
           <div class="chain-track">
             {chain_node("2017", "周泓旭未遂定讞", "tone-risk", target_case="CASE-2017-001")}
             <span class="cn-arr">↔</span>
-            {chain_node("2018", "王炳忠等5人無罪", "tone-pos", target_case="CASE-2018-001")}
+            {chain_node("2018", "王炳忠等5人無罪(111台上2952)", "tone-pos", target_case="CASE-2018-001")}
             <span class="cn-arr">｜</span>
-            {chain_node("2014", "張顯耀洩密不起訴", "tone-pos", target_case="CASE-2014-002")}
-            <span class="cn-arr">↔</span>
-            {chain_node("2025", "張顯耀反滲透法起訴", "tone-warn", target_case="CASE-2025-012")}
+            {chain_node("2026", "夏復翔5月定讞↔羅志明刑補71萬", "tone-risk", target_case="CASE-2026-005")}
             <span class="cn-arr">｜</span>
-            {chain_node("2026", "林德旺舊案二審無罪", "tone-pos", target_case="CASE-2025-008")}
+            {chain_node("2026", "祝康明無罪↔孫海濤發回(114台上2414)", "tone-warn", target_case="CASE-2026-014")}
+            <span class="cn-arr">｜</span>
+            {chain_node("2026", "林德旺舊案二審無罪(114國上訴6)", "tone-pos", target_case="CASE-2025-008")}
             <span class="cn-arr">⇢</span>
             {chain_node("2026", "林德旺新案羈押", "tone-warn", target_sig="SIG-2026-007")}
           </div>
@@ -964,13 +968,15 @@ def main() -> None:
     # ---- Dual-Track Auto-Insight Engine (Track 1: Deterministic Rule Engine + Track 2: AI Briefing) ----
     try:
         from generate_ai_insights import compute_fingerprint as _calc_fp
-        dataset_fingerprint = _calc_fp(cases, signals)
+        dataset_fingerprint = _calc_fp(cases, signals, seed_edges, sources)
     except Exception:
         import hashlib as _hl
         _h = _hl.sha256()
         for _c in sorted(cases, key=lambda x: x.get("case_id", "")):
-            _h.update(("|".join([_c.get("case_id", ""), _c.get("disclosure_date", ""), _c.get("evidence_tier", "")]) + "\n").encode("utf-8"))
+            _h.update(("|".join([_c.get("case_id", ""), _c.get("disclosure_date", ""), _c.get("evidence_tier", ""), _c.get("docket_no", "")]) + "\n").encode("utf-8"))
         dataset_fingerprint = _h.hexdigest()[:16]
+
+    lai_pre2024_pct = round(lai_pre2024_start / len(lai_cases) * 100, 1) if lai_cases else 0.0
 
     latest_disc_str = cases[0].get("disclosure_date", "") if cases else ""
     cutoff_90_str = ""
@@ -1011,8 +1017,8 @@ def main() -> None:
     rule_pulse_html = f'''
       <div class="pulse-block" data-ep-group="fact">
         <div class="pulse-head">
-          <div><span class="ep-tag ep-fact">● 實證規則引擎</span><strong>每次建置即時重算</strong></div>
-          <span class="mono-sm nowrap">{total_cases} 案 · #{dataset_fingerprint[:8]}</span>
+          <div><span class="ep-tag ep-fact">● 實證規則引擎</span><strong>全庫連動即時重算（案件＋字號＋關係鏈）</strong></div>
+          <span class="mono-sm nowrap">{total_cases} 案 · {docket_cnt} 字號 · {total_seed_edges} 鏈 · #{dataset_fingerprint[:8]}</span>
         </div>
         <div class="pulse-grid">
           <div class="pulse-cell">
@@ -1025,14 +1031,14 @@ def main() -> None:
             </div>
           </div>
           <div class="pulse-cell">
-            <div class="pulse-k">Fisher 檢定即時判讀</div>
+            <div class="pulse-k">Fisher 檢定與反歸因時差</div>
             <div class="pulse-v">穩健顯著：<strong>{html.escape(robust_txt)}</strong></div>
-            <div class="pulse-sub">邊緣：{html.escape(marginal_txt)} ｜ 持續未降：{html.escape(persist_txt)}。</div>
+            <div class="pulse-sub">持續未降：{html.escape(persist_txt)} ｜ 賴時期 {len(lai_cases)} 案中 <strong>{lai_pre2024_start} 案（{lai_pre2024_pct}%）</strong>始發於 2024 前。</div>
           </div>
           <div class="pulse-cell">
-            <div class="pulse-k">剔除無罪後核心節點</div>
+            <div class="pulse-k">核心節點與深度稽核覆蓋</div>
             <div class="pulse-v"><strong>{html.escape(top3_brokers_txt)}</strong></div>
-            <div class="pulse-sub">最高頻複合：{html.escape(top_pair_lbl)}；待審佇列 {total_pending} 則。</div>
+            <div class="pulse-sub">官方字號 {docket_cnt}/{total_cases}（A1 {a1_docket_cnt}/{a1}）· 一手司法 {official_src_cnt} 筆 · 關係鏈 {total_seed_edges} 條 · {audit_dead_cnt} 死鏈；待審 {total_pending} 則。</div>
           </div>
         </div>
       </div>'''
@@ -1360,7 +1366,7 @@ def main() -> None:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 系統化情報模型看板 v9.1 深度稽核版</title>
+<title>TW-OSINT 2000–2026 系統化情報模型看板 v9.2 雙軌推理一體化版</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -2249,7 +2255,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v9.1 深度稽核 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v9.2 雙軌推理一體化 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -2270,17 +2276,17 @@ def main() -> None:
 </div>
 
 <main class="shell">
-  <!-- TAB 1: OVERVIEW (v9.1 Unified 3-Tier Editorial Rhythm) -->
+  <!-- TAB 1: OVERVIEW (v9.2 Unified 3-Tier Editorial Rhythm) -->
   <section id="panel-overview" class="panel active" role="tabpanel">
     <div class="hero-head">
       <h1 class="headline">27 年滲透全貌：從軍情洩密，擴散至政黨基層、半導體與海纜</h1>
       <div class="sub-line">已核實 <strong>{total_cases} 案</strong>（{total_sources} 筆來源）與 {total_signals} 則前導訊號橫跨四任政府（2000–2026）；平均發案至揭露跨距 <strong>{avg_lag} 年</strong>，賴時期仍有 <strong>{lai_a2} 案審理中</strong>（全庫 {a2} 案，解讀須防右截斷）。</div>
     </div>
 
-    <!-- v9.1 Unified Compact Editorial Audit Bar (Expandable Changelog with Clickable Case Links) -->
+    <!-- v9.2 Unified Compact Editorial Audit Bar (Expandable Changelog with Clickable Case Links) -->
     <details class="audit-fold" id="v9-audit-panel">
       <summary>
-        <span>🔬 <strong>v9.1 深度稽核通過</strong> · 全庫 {audit_total_cnt} 連結</span>
+        <span>🔬 <strong>v9.2 雙軌推理 × 深度稽核通過</strong> · 全庫 {audit_total_cnt} 連結</span>
         <span class="audit-kpis">
           <span class="audit-pill is-ok">0 死鏈（存活 {audit_live_pct}%）</span>
           <span class="audit-pill">一手司法 {official_src_cnt} 筆</span>
@@ -2535,24 +2541,24 @@ def main() -> None:
 
         <div class="pillar-grid">
           <div class="pillar-card" data-ep-group="infer">
-            <span class="ep-tag ep-infer">◐ 推論一｜軍事降維與心戰前置</span>
-            <h4>從「獵捕高階將領」轉向「基層債務圍獵＋心戰素材預錄」</h4>
-            <p>鎖定財務吃緊現役士官兵（李慧馨案、臥龍會案、憲兵211營案），反覆要求著軍服持五星旗拍投降片；推估目的在累積<strong>危機期間瓦解軍民士氣的認知作戰素材</strong>並測試基地周邊內應節點。</p>
+            <span class="ep-tag ep-infer">◐ 推論一｜軍事降維、黑幫雙棲橋接與心戰前置</span>
+            <h4>債務圍獵現役基層（{active_mil_cnt} 案）＋黑幫串聯軍方與網軍節點</h4>
+            <p>鎖定財務吃緊現役官兵（{debt_cnt} 案債務誘吸、{surrender_cnt} 案拍投降片），最新深度查證顯示台灣幫派已成雙棲在地橋接點：太陽聯盟寶陽會（新北蘆洲瑞磘宮主委李慧馨 <code>CASE-2025-005</code> 判 6 年 8 月定讞）主攻現役軍人拍五星旗投降片，四海幫（<code>CASE-2026-025</code> 審理中）則切入地方政界與 2 萬假帳號網軍，與憲兵 211 營案同指<strong>戰時瓦解軍民士氣之心戰前置部署</strong>。</p>
           </div>
           <div class="pillar-card" data-ep-group="infer">
-            <span class="ep-tag ep-infer">◐ 推論二｜全社會代理人與法律邊界戰</span>
-            <h4>以「正常交流」掩護基層滲透，善用民主司法高舉證門檻</h4>
-            <p>透過台商、協會、政黨外圍與宮廟／里長落地招待鋪設低成本節點。法務部統計反滲透法起訴 127 人中 5 人定罪確定（3.94%，含審理中右截斷），配合本庫 <strong>{a3} 案無罪／不起訴確定</strong>，顯示灰色地帶交流具高度舉證抗性。</p>
+            <span class="ep-tag ep-infer">◐ 推論二｜全社會代理人與 2026 反滲透法終審見解轉折</span>
+            <h4>高舉證門檻下的司法拉鋸：定讞基準確立與無罪確定並存</h4>
+            <p>本庫反滲透法適用 <strong>{anti_inf_cnt} 案</strong>，2026 出現重要司法分水嶺：<code>最高法院 114 台上 6571</code>（<code>CASE-2026-021</code> 定讞）終審明確認定中共為「境外敵對勢力」，<code>高雄高分院 115 國選上更一 1</code>（<code>CASE-2025-011</code>）二審無罪發回後逆轉改判有罪；同時 <code>114 台上 2414</code>（<code>CASE-2026-014</code>）維持祝康明國安法無罪但撤銷孫海濤等 3 人反滲透法無罪發回，對照林德旺二審無罪（<code>CASE-2025-008</code>）、吳石金無罪確定（<code>CASE-2025-010</code>）及全庫 <strong>{a3} 案無罪／不起訴確定</strong>，顯示灰色地帶交流仍受嚴格證據門檻檢驗。</p>
           </div>
           <div class="pillar-card" data-ep-group="infer">
-            <span class="ep-tag ep-infer">◐ 推論三｜金流斷點與反偵查迭代</span>
-            <h4>現金交款 → 地下匯兌 → 虛擬貨幣／互助標會</h4>
-            <p>資金鏈從現金與旅行社，演化為大額地下匯兌（丁小琥逾 1112 萬、張孟崇 7400 萬）、加密貨幣給付（桃園士官案、馬治薇泰達幣案、海巡下士案）乃至「標會」掩護，顯示資金管道持續針對檢調追查進行反偵查微調。</p>
+            <span class="ep-tag ep-infer">◐ 推論三｜金流四代反偵查迭代與跨領域情報網外溢</span>
+            <h4>現金 → 地下匯兌（{underground_cnt} 案）→ USDT（{crypto_cnt} 案）→ 互助標會</h4>
+            <p>由全庫 <strong>{total_seed_edges} 條實證人際金流鏈</strong>（{edges_cases_cnt} 案）可見資金斷點四代演化：巨額地下匯兌（邵維強 9,011 萬、張孟崇 7,400 萬、徐春鶯 2,875 萬審理中、丁小琥 1,112 萬）→ 虛擬貨幣（馬治薇 <code>115 台上 497</code> 34,322 美元定讞、林宸佑 4,325 USDT 審理中）→ 標會掩護（<code>115 國訴 1</code>）。尤須關注丁小琥網（<code>CASE-2026-007</code>）以媽祖交流掩護橫跨軍情與台積電「藍海計畫」21 件核心技術（<code>CASE-2026-026</code>，<code>115 刑國營訴 2</code> 審理中）；此類情治指揮案須與外商設備商營業秘密案（東京威力科創 <code>115 刑國營訴 1</code> 罰金 1.5 億定讞）嚴格區辨。</p>
           </div>
           <div class="pillar-card" data-ep-group="hyp">
             <span class="ep-tag ep-hyp">◇ 2027–2028 四大推估與反證界線</span>
-            <h4>選舉認知戰升級・海巡與半導體外溢・微型化吸收</h4>
-            <p>① 隨 2028 大選逼近，介選可能轉向「在地主播／網紅／電台白手套＋假民調＋AI 內容」；② 海巡、資通電及半導體供應鏈成新目標；③ 債務／加密貨幣呈小額高頻化；④ 全庫仍有 <strong>{a2} 案審理中</strong>，須嚴守無罪推定，不可將正常民間交流一概視為滲透。</p>
+            <h4>選舉網軍主播化・關鍵科技與海纜外溢・反歸因防線</h4>
+            <p>① 隨 2028 大選逼近，介選將加速結合「在地主播／網紅白手套＋黑幫網軍＋假民調與 AI 內容」；② 海巡、資通電、半導體核心技術與權宜輪拖斷海纜（宏泰 58 號定讞）成為混合戰新焦點；③ 債務圍獵與加密貨幣／標會將呈小額高頻化；④ <strong>反證與無罪推定界線：</strong>賴時期 {len(lai_cases)} 案中有 <strong>{lai_pre2024_start} 案（{lai_pre2024_pct}%）</strong>始發於 2024 前，且全庫仍有 <strong>{a2} 案審理中</strong>，不可簡化為單一政權因果或將正常民間交流一概視為滲透。</p>
           </div>
         </div>
       </div>
@@ -2684,8 +2690,8 @@ def main() -> None:
           <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是跨時期持續脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種：{branch_summary}）；「情報蒐集＋發展組織」共現 <strong>{intel_org_cnt} 案</strong>，跨時期未見下降。</div>
           <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具與標的同步外溢：</strong>陳＋馬時期 {len(ma_grp)} 案中僅 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），啟用 <code>反滲透法</code>（{anti_inf_cnt}）、<code>洗錢防制法</code>（{aml_cnt}）、<code>憲法訴訟法</code>（{const_cnt}）。</div>
           <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>案量上升受三項結構因子共同驅動：</strong>① 2019 國安五法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存之<strong>近因偏誤</strong>（2000–2008 年報導數位化較稀疏，陳時期 {len(chen_cases)} 案多為重大軍事共諜，基層案可能低估）。</div>
-          <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理時滯造成右截斷錯覺：</strong>平均跨距 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 {lai_pre2024_start}/{len(lai_cases)} 案實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率。</div>
-          <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決；② 宮廟／里長案最高法院對反滲透法主觀犯意標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號。</div>
+          <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理時滯造成右截斷錯覺：</strong>平均跨距 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 <strong>{lai_pre2024_start}/{len(lai_cases)} 案（{lai_pre2024_pct}%）</strong>實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率或簡化為單一政權因果。</div>
+          <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決與反滲透法最高法院統一見解（追蹤 <code>CASE-2026-014</code> 孫海濤更審與 <code>CASE-2025-011</code> 上訴審）；② 丁小琥軍情網串聯台積電「藍海計畫」（<code>115 刑國營訴 2</code>）與四海幫網軍案（<code>CASE-2026-025</code>）審理結果；③ 司法公開邊界：已完成 <strong>{docket_cnt}/{total_cases} 案</strong>官方字號（A1 {a1_docket_cnt}/{a1}）、{official_src_cnt} 筆一手司法來源與 {total_seed_edges} 條人際金流鏈，其餘 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>將隨判決公開持續補錄。</div>
         </div>
       </div>
 
@@ -3047,7 +3053,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    深度稽核與人本一體化檢核 v9.1（2000–2026 台灣司法公開情報網絡）：<span style="white-space:nowrap;">全量來源 0 死鏈 ✓</span> ｜ <span style="white-space:nowrap;">官方字號 {docket_cnt}/{total_cases} 案 ✓</span> ｜ <span style="white-space:nowrap;">一手司法來源 {official_src_cnt} 筆 ✓</span> ｜ <span style="white-space:nowrap;">人際金流鏈 {total_seed_edges} 條 ✓</span> ｜ <span style="white-space:nowrap;">跨表層級零落差 ✓</span><br>
+    深度稽核與雙軌推理一體化檢核 v9.2（2000–2026 台灣司法公開情報網絡）：<span style="white-space:nowrap;">全量來源 0 死鏈 ✓</span> ｜ <span style="white-space:nowrap;">官方字號 {docket_cnt}/{total_cases} 案 ✓</span> ｜ <span style="white-space:nowrap;">一手司法來源 {official_src_cnt} 筆 ✓</span> ｜ <span style="white-space:nowrap;">人際金流鏈 {total_seed_edges} 條 ✓</span> ｜ <span style="white-space:nowrap;">雙軌指紋全庫連動 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · edges_seed ({total_seed_edges}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -4515,7 +4521,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v9.1 深度稽核一體化｜{total_cases} 案 / {total_sources} 來源 / {docket_cnt} 字號 / {total_seed_edges} 關係鏈 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v9.2 雙軌推理一體化｜{total_cases} 案 / {total_sources} 來源 / {docket_cnt} 字號 / {total_seed_edges} 關係鏈 / {total_signals} 訊號 / {total_pending} 待審 / fp #{dataset_fingerprint[:8]}）")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,10 @@ on:
     paths:
       - 'data/cases_all_v4.csv'
       - 'data/signals_all_v2.csv'
+      - 'data/edges_seed_v1.csv'
+      - 'data/entities_seed_v1.csv'
+      - 'data/sources_all_v4.csv'
+      - 'generate_ai_insights.py'
   workflow_dispatch:
     inputs:
       force:
