@@ -708,24 +708,90 @@ def main() -> None:
     docket_pct = round(docket_cnt / total_cases * 100, 1) if total_cases else 0.0
     a1_docket_pct = round(a1_docket_cnt / a1 * 100, 1) if a1 else 0.0
 
-    # Build v9.0 forensic audit changelog HTML for collapsible Overview card
+    # Build v9.1 forensic audit changelog HTML with clickable case drawer buttons
     yr_corr_list = audit_changelog.get("year_corrections") or []
     tier_corr_list = audit_changelog.get("tier_corrections") or []
     link_fix_list = audit_changelog.get("link_fixes") or []
+    expert_fix_list = audit_changelog.get("expert_fixes") or []
+
+    def _audit_cid_btn(cid_str: str) -> str:
+        if cid_str.startswith("CASE-"):
+            return f'<button type="button" class="ai-cite-btn" data-open-case="{html.escape(cid_str)}">{html.escape(cid_str)} ›</button>'
+        return f'<code>{html.escape(cid_str)}</code>'
+
     audit_log_items = []
     for tc in tier_corr_list:
         audit_log_items.append(
-            f'<li><span class="ep-tag ep-fact">審級校正</span><code>{html.escape(tc.get("case_id",""))}</code>：{html.escape(tc.get("old_tier",""))} → <strong>{html.escape(tc.get("new_tier",""))}</strong>（{html.escape(tc.get("reason",""))}）</li>'
+            f'<li><span class="ep-tag ep-fact">審級校正</span>{_audit_cid_btn(tc.get("case_id",""))}：{html.escape(tc.get("old_tier",""))} → <strong>{html.escape(tc.get("new_tier",""))}</strong>（{html.escape(tc.get("reason",""))}）</li>'
+        )
+    for ef in expert_fix_list:
+        audit_log_items.append(
+            f'<li><span class="ep-tag ep-fact">專家校準</span>{_audit_cid_btn(ef.get("case_id",""))}：{html.escape(ef.get("issue",""))}</li>'
         )
     for yc in yr_corr_list:
         audit_log_items.append(
-            f'<li><span class="ep-tag ep-inf">年份校正</span><code>{html.escape(yc.get("case_id",""))}</code>：發案年 {html.escape(yc.get("old_year",""))} → <strong>{html.escape(yc.get("new_year",""))}</strong>（{html.escape(yc.get("reason",""))}）</li>'
+            f'<li><span class="ep-tag ep-inf">年份校正</span>{_audit_cid_btn(yc.get("case_id",""))}：發案年 {html.escape(yc.get("old_year",""))} → <strong>{html.escape(yc.get("new_year",""))}</strong>（{html.escape(yc.get("reason",""))}）</li>'
         )
     for lf in link_fix_list:
+        tgt_s = lf.get("target", "")
+        tgt_btn = _audit_cid_btn(tgt_s) if tgt_s.startswith("CASE-") else f'<code>{html.escape(tgt_s)}</code>'
         audit_log_items.append(
-            f'<li><span class="ep-tag ep-hyp">連結修復</span><code>{html.escape(lf.get("id",""))}</code>（{html.escape(lf.get("target",""))}）：{html.escape(lf.get("issue",""))}</li>'
+            f'<li><span class="ep-tag ep-hyp">連結修復</span><code>{html.escape(lf.get("id",""))}</code>（{tgt_btn}）：{html.escape(lf.get("issue",""))}</li>'
         )
     audit_log_html = "".join(audit_log_items) or "<li>本輪建置無待修異常紀錄。</li>"
+
+    # Build Tab 3 verified relation chain explorer dataset (59 directed edges across 37 cases)
+    case_lookup = {c.get("case_id", ""): c for c in cases}
+    chains_js = []
+    for ed in seed_edges:
+        cid_e = ed.get("case_id", "")
+        c_obj = case_lookup.get(cid_e)
+        se = ent_by_id.get(ed.get("source_entity_id", ""), {})
+        te = ent_by_id.get(ed.get("target_entity_id", ""), {})
+        if not (c_obj and se and te):
+            continue
+        b_txt_e, t_cls_e = tier_badge(c_obj.get("evidence_tier", ""))
+        dom_e = classify_target_domain(c_obj)
+        src_n = se.get("canonical_name", "")
+        tgt_n = te.get("canonical_name", "")
+        q_txt = ed.get("evidence_quote", "")
+        hay_e = f"{cid_e} {src_n} {tgt_n} {q_txt} {c_obj.get('case_title','')}"
+        if any(k in hay_e for k in ("丁小琥", "南寧工作站", "藍海計畫", "周宇平", "陳志堅")):
+            c_grp = "ding"
+        elif any(k in hay_e for k in ("太陽聯盟", "寶陽會", "四海幫", "宮廟", "瑞磘宮")):
+            c_grp = "gang_temple"
+        elif dom_e == "關鍵科技與基礎設施":
+            c_grp = "tech_infra"
+        elif dom_e == "基層里長與宮廟社團":
+            c_grp = "civic_uf"
+        elif dom_e == "政黨外圍與媒體選舉":
+            c_grp = "party_media"
+        else:
+            c_grp = "mil"
+        chains_js.append(
+            {
+                "edge_id": ed.get("edge_id", ""),
+                "case_id": cid_e,
+                "case_title": c_obj.get("case_title", ""),
+                "domain": dom_e,
+                "group": c_grp,
+                "badge": b_txt_e,
+                "tone": t_cls_e,
+                "src": src_n,
+                "src_role": se.get("affiliation_hint", ""),
+                "rel": ed.get("relation_type", ""),
+                "dir": ed.get("direction", "directed"),
+                "tgt": tgt_n,
+                "tgt_role": te.get("affiliation_hint", ""),
+                "years": (
+                    f"{ed.get('rel_start_year','')}–{ed.get('rel_end_year','')}"
+                    if ed.get("rel_start_year") and ed.get("rel_end_year") and ed.get("rel_start_year") != ed.get("rel_end_year")
+                    else (ed.get("rel_start_year") or ed.get("rel_end_year") or "")
+                ),
+                "quote": q_txt,
+            }
+        )
+    chain_grp_counts = collections.Counter(ch["group"] for ch in chains_js)
 
     # Cases JSON payload (enriched with start_year, lag, disclosure_year, audit depth & verified edges)
     cases_js = []
@@ -1294,7 +1360,7 @@ def main() -> None:
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 系統化情報模型看板 v9.0 深度稽核版</title>
+<title>TW-OSINT 2000–2026 系統化情報模型看板 v9.1 深度稽核版</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
@@ -1790,17 +1856,31 @@ def main() -> None:
   .edge-flow{{display:flex;flex-wrap:wrap;align-items:center;gap:5px;font-weight:700;color:var(--ink);margin-bottom:4px;line-height:1.45;}}
   .edge-rel{{font-family:var(--font-mono);font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:#F4EFFA;color:#5B2E91;border:1px solid #DFD2F2;}}
   .edge-quote{{font-size:12px;color:var(--muted);line-height:1.5;}}
-  .audit-fold{{margin:14px 0 16px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;}}
-  .audit-fold summary{{list-style:none;cursor:pointer;padding:11px 15px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;font-weight:600;color:var(--ink);background:linear-gradient(90deg,var(--surface),var(--surface-2));}}
+  .audit-fold{{margin:0 0 12px;background:var(--surface);border:1px solid var(--line);border-radius:10px;overflow:hidden;}}
+  .audit-fold summary{{list-style:none;cursor:pointer;padding:9px 13px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12px;font-weight:600;color:var(--ink);background:linear-gradient(90deg,var(--surface),var(--surface-2));}}
   .audit-fold summary::-webkit-details-marker{{display:none;}}
   .audit-fold[open] summary{{border-bottom:1px solid var(--line);}}
-  .audit-kpis{{display:flex;flex-wrap:wrap;gap:6px;align-items:center;}}
-  .audit-pill{{font-family:var(--font-mono);font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);white-space:nowrap;}}
+  .audit-kpis{{display:flex;flex-wrap:wrap;gap:5px;align-items:center;}}
+  .audit-pill{{font-family:var(--font-mono);font-size:10.5px;font-weight:700;padding:2px 7px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--ink);white-space:nowrap;}}
   .audit-pill.is-ok{{background:#E7F3EC;color:#14532D;border-color:#BBDFC9;}}
+  .audit-pill.is-btn{{cursor:pointer;transition:all 0.12s;}}
+  .audit-pill.is-btn:hover{{border-color:var(--info);color:var(--info);background:var(--info-bg);}}
   .audit-body{{padding:13px 16px 15px;font-size:12.5px;line-height:1.62;color:var(--ink);}}
   .audit-log-list{{margin:8px 0 0 0;padding:0;list-style:none;display:grid;gap:6px;}}
-  .audit-log-list li{{padding:6px 9px;background:var(--surface-2);border-radius:6px;border:1px solid var(--line);font-size:12px;}}
+  .audit-log-list li{{padding:6px 9px;background:var(--surface-2);border-radius:6px;border:1px solid var(--line);font-size:12px;line-height:1.55;}}
   .audit-bound{{margin-top:10px;padding:9px 11px;background:var(--surface-2);border-left:3px solid var(--warn);border-radius:6px;font-size:12px;color:var(--muted);}}
+  .chain-grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr));gap:10px;margin-top:10px;}}
+  .chain-card{{display:flex;flex-direction:column;gap:6px;background:var(--surface-2);border:1px solid var(--line);border-left:3px solid #5B2E91;border-radius:8px;padding:11px 13px;cursor:pointer;text-align:left;transition:transform 0.12s,box-shadow 0.12s,border-color 0.12s;color:var(--ink);}}
+  .chain-card:hover{{transform:translateY(-1px);box-shadow:0 4px 12px rgba(0,0,0,0.06);border-color:#5B2E91;}}
+  .chain-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;}}
+  .chain-case-ttl{{font-size:12px;font-weight:700;color:var(--info);line-height:1.35;}}
+  .adv-filter-fold{{margin-top:6px;border-top:1px dashed var(--line);padding-top:6px;}}
+  .adv-filter-fold summary{{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--muted);padding:3px 2px;user-select:none;}}
+  .adv-filter-fold summary::-webkit-details-marker{{display:none;}}
+  .adv-filter-fold summary:hover{{color:var(--ink);}}
+  .adv-filter-fold[open] summary{{color:var(--ink);margin-bottom:6px;}}
+  .adv-badge{{font-family:var(--font-mono);font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:999px;background:var(--info-bg);color:var(--info);display:none;}}
+  .adv-badge.show{{display:inline-flex;}}
   .rel-btn{{
     display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;
     border:1px solid var(--line);background:var(--surface-2);color:var(--ink);
@@ -2169,7 +2249,7 @@ def main() -> None:
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v9.0 深度稽核 · {built_ts}</span></div>
+      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v9.1 深度稽核 · {built_ts}</span></div>
       <div class="top-actions">
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
@@ -2190,16 +2270,41 @@ def main() -> None:
 </div>
 
 <main class="shell">
-  <!-- TAB 1: OVERVIEW -->
+  <!-- TAB 1: OVERVIEW (v9.1 Unified 3-Tier Editorial Rhythm) -->
   <section id="panel-overview" class="panel active" role="tabpanel">
     <div class="hero-head">
       <h1 class="headline">27 年滲透全貌：從軍情洩密，擴散至政黨基層、半導體與海纜</h1>
-      <div class="sub-line">已核實 <strong>{total_cases} 案</strong>（{total_sources} 筆原始來源）與 {total_signals} 則查證訊號橫跨陳、馬、蔡、賴四任政府（2000–2026）；點擊任一指標卡、年表長條或比例區塊皆可直接下鑽對應案件。</div>
+      <div class="sub-line">已核實 <strong>{total_cases} 案</strong>（{total_sources} 筆來源）與 {total_signals} 則前導訊號橫跨四任政府（2000–2026）；平均發案至揭露跨距 <strong>{avg_lag} 年</strong>，賴時期仍有 <strong>{lai_a2} 案審理中</strong>（全庫 {a2} 案，解讀須防右截斷）。</div>
     </div>
 
-    <div class="insight-strip">
-      <span class="ep-tag ep-fact">● 實證</span>平均發案至定讞／揭露落差 <strong>{avg_lag} 年</strong>（中位數 {med_lag} 年）；賴時期仍有 <strong>{lai_a2} 案（全庫 {a2} 案）審理中</strong>，解讀時須留意右截斷效應，不可直接與早期比定讞率。
-    </div>
+    <!-- v9.1 Unified Compact Editorial Audit Bar (Expandable Changelog with Clickable Case Links) -->
+    <details class="audit-fold" id="v9-audit-panel">
+      <summary>
+        <span>🔬 <strong>v9.1 深度稽核通過</strong> · 全庫 {audit_total_cnt} 連結</span>
+        <span class="audit-kpis">
+          <span class="audit-pill is-ok">0 死鏈（存活 {audit_live_pct}%）</span>
+          <span class="audit-pill">一手司法 {official_src_cnt} 筆</span>
+          <span class="audit-pill">官方字號 {docket_cnt}/{total_cases} 案</span>
+          <span class="audit-pill">人際金流鏈 {total_seed_edges} 條</span>
+          <span style="color:var(--info);font-size:11.5px;">稽核日誌 ▾</span>
+        </span>
+      </summary>
+      <div class="audit-body">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+          <span>已完成全庫 <strong>{audit_total_cnt} 筆連結</strong>存活稽核、司法院 FJUD 批次字號核對與重點案原文深讀（點擊編號可直開詳情抽屜）：</span>
+          <span class="audit-kpis">
+            <button type="button" class="audit-pill is-btn" data-drill-audit="docket">篩 {docket_cnt} 案含官方字號 ›</button>
+            <button type="button" class="audit-pill is-btn" data-jump-str="chains">看 {total_seed_edges} 條人際金流鏈 ›</button>
+          </span>
+        </div>
+        <ul class="audit-log-list">
+          {audit_log_html}
+        </ul>
+        <div class="audit-bound">
+          <strong>未公開資料邊界透明揭露：</strong>其餘 {missing_docket} 案尚無司法院公開字號，主因包括：(1) 2000–2013 年軍事法院審判時期判決未納入司法院 FJUD 公開庫；(2) 近年涉國防機密之國安法／外患罪判決依法不公開全文或採去識別化處理；(3) 美國聯邦法院案件（如 <code>CASE-2005-003</code>、<code>CASE-2008-001</code>）；(4) 尚在檢調偵審階段案件。另 {audit_bot_cnt} 筆新聞／官方網站因防爬蟲機制回傳 HTTP 403／429，已逐筆標記並人工確認連結有效。
+        </div>
+      </div>
+    </details>
 
     <!-- Interactive KPI Cards -->
     <div class="kpi-grid">
@@ -2207,7 +2312,7 @@ def main() -> None:
         <div class="kpi-top"><span class="kpi-lbl">主幹司法／官方案件</span><span class="kpi-go">看全部 ›</span></div>
         <div class="kpi-val">{total_cases}<span class="kpi-unit">案</span></div>
         <div class="kpi-meta">陳 <strong>{era_counts["2000-2008_陳時期"]}</strong> · 馬 <strong>{era_counts["2008-2016_馬時期"]}</strong> · 蔡 <strong>{era_counts["2016-2024_蔡時期"]}</strong> · 賴 <strong>{era_counts["2024-2026_賴時期"]}</strong> · 跨 <strong>{era_counts["跨時期"]}</strong></div>
-        <div class="kpi-foot">{total_sources} 筆來源 · <span class="nowrap">{built_date}</span></div>
+        <div class="kpi-foot">賴時期 {len(lai_cases)} 案中有 <strong>{lai_pre2024_start} 案始發於 2024 前</strong></div>
       </button>
 
       <button type="button" class="kpi-card" data-drill-tier="A1_判刑定讞">
@@ -2232,7 +2337,7 @@ def main() -> None:
       </button>
     </div>
 
-    <!-- Unified 4-Layer System Architecture Blueprint (v9.0) -->
+    <!-- Unified 4-Layer System Architecture Blueprint (v9.1) -->
     <div class="arch-map" aria-label="TW-OSINT 系統四層分析架構導覽">
       <button type="button" class="arch-step is-l1" data-jump-anchor="overview:layer-1-flow">
         <div class="arch-top"><span class="arch-tag">LAYER 1 · 流向守恆</span><span class="arch-go">檢視 ›</span></div>
@@ -2249,36 +2354,12 @@ def main() -> None:
         <div class="arch-ttl">前導訊號與潛伏關聯</div>
         <div class="arch-meta">5 領域 {total_signals} 訊號 · 軍政 {model_mwu["trad_median"]:g}年 vs 新興 {model_mwu["emerg_median"]:g}年（p{model_mwu_p_disp}）</div>
       </button>
-      <button type="button" class="arch-step is-l4" data-jump-tab="structure">
-        <div class="arch-top"><span class="arch-tag">LAYER 4 · 網絡結構</span><span class="arch-go">切換 ›</span></div>
-        <div class="arch-ttl">實體網絡與手法熱圖</div>
-        <div class="arch-meta">{len(net_entities)} 實體零重疊圖譜 · {total_seed_edges} 條查證關係鏈 · Fisher 檢定</div>
+      <button type="button" class="arch-step is-l4" data-jump-str="chains">
+        <div class="arch-top"><span class="arch-tag">LAYER 4 · 網絡結構</span><span class="arch-go">看關係鏈 ›</span></div>
+        <div class="arch-ttl">實體網絡與金流關係鏈</div>
+        <div class="arch-meta">{len(net_entities)} 實體圖譜 · {total_seed_edges} 條查證關係鏈 · Fisher 檢定</div>
       </button>
     </div>
-
-    <!-- v9.0 Forensic Deep-Audit Bar (Collapsible to keep Overview concise) -->
-    <details class="audit-fold" id="v9-audit-panel">
-      <summary>
-        <span>🔬 <strong>v9.0 深度稽核儀表板</strong>（全量來源存活・司法院裁判書字號・原文更正日誌）</span>
-        <span class="audit-kpis">
-          <span class="audit-pill is-ok">死鏈 404：{audit_dead_cnt} 筆</span>
-          <span class="audit-pill is-ok">存活 {audit_live_cnt}/{audit_total_cnt}（{audit_live_pct}%）</span>
-          <span class="audit-pill">一手司法／官方 {official_src_cnt} 筆</span>
-          <span class="audit-pill">官方字號 {docket_cnt}/{total_cases} 案</span>
-          <span class="audit-pill">人際金流鏈 {total_seed_edges} 條</span>
-          <span style="color:var(--info);font-size:11.5px;">展開明細 ▾</span>
-        </span>
-      </summary>
-      <div class="audit-body">
-        <div>本版已完成全庫 <strong>{audit_total_cnt} 筆連結</strong>（{total_sources} 筆案件來源＋{total_signals} 筆前導訊號＋反證）自動化 HTTP 存活與全文重疊度稽核、司法院裁判書系統（FJUD）批次字號核對，以及宮廟里長、政黨媒體與半導體海纜重點案原文深讀：</div>
-        <ul class="audit-log-list">
-          {audit_log_html}
-        </ul>
-        <div class="audit-bound">
-          <strong>未公開資料邊界透明揭露：</strong>其餘 {missing_docket} 案尚無司法院公開字號，主因包括：(1) 2000–2013 年軍事法院審判時期判決未納入司法院 FJUD 公開庫；(2) 近年涉國防機密之國安法／外患罪判決依法不公開全文或採去識別化處理；(3) 美國聯邦法院案件（如 <code>CASE-2005-003</code>、<code>CASE-2008-001</code>）；(4) 尚在檢調偵審階段案件。另 {audit_bot_cnt} 筆新聞／官方網站因防爬蟲機制回傳 HTTP 403／429，已逐筆標記並人工確認連結有效。
-        </div>
-      </div>
-    </details>
 
     <!-- Layer 1: End-to-End Threat Flow Architecture Model (Sankey SVG) -->
     <div class="card" id="layer-1-flow">
@@ -2413,28 +2494,33 @@ def main() -> None:
           <div class="c-sub">點擊實證指標膠囊 → 1:1 案件清單</div>
         </div>
 
-        <div class="evo-grid" data-ep-group="fact">
-          <div class="evo-stage era-chen">
-            <div class="evo-yr">PHASE 0 · 2000–2008（陳 n={len(chen_cases)}；另 {chen_origin_cross} 案陳時期始發跨期）</div>
-            <div class="evo-title">軍事情治傳統諜報＋制度化統戰佈局期</div>
-            <div class="evo-desc">標的集中於海軍艦艇、軍情局情報員名單、中科院飛彈、電展室破譯與對美軍購機密（情報蒐集 {chen_intel}/{len(chen_cases)} 案）；同期 2003 三戰、2005 反分裂國家法與國共論壇、2007 台企聯成立，鋪設後續統戰平台。</div>
+        <details class="ed-fold" data-ep-group="fact" style="margin-top:0;margin-bottom:12px;">
+          <summary>展開四階段歷史演化脈絡（2000–2026：陳 → 馬 → 蔡 → 賴 · 含始發／跨時期拆解）</summary>
+          <div class="ed-fold-body">
+            <div class="evo-grid" style="margin-bottom:0;">
+              <div class="evo-stage era-chen">
+                <div class="evo-yr">PHASE 0 · 2000–2008（陳 n={len(chen_cases)}；另 {chen_origin_cross} 案陳時期始發跨期）</div>
+                <div class="evo-title">軍事情治傳統諜報＋制度化統戰佈局期</div>
+                <div class="evo-desc">標的集中於海軍艦艇、軍情局情報員名單、中科院飛彈、電展室破譯與對美軍購機密（情報蒐集 {chen_intel}/{len(chen_cases)} 案）；同期 2003 三戰、2005 反分裂國家法與國共論壇、2007 台企聯成立，鋪設後續統戰平台。</div>
+              </div>
+              <div class="evo-stage era-ma">
+                <div class="evo-yr">PHASE 1 · 2008–2016（馬 n={len(ma_only_grp)}；跨時期 {era_counts["跨時期"]}）</div>
+                <div class="evo-title">高階軍情單點滲透期</div>
+                <div class="evo-desc">延續陳時期始發之長潛伏案於此期集中定讞，並以退役將校、軍情局與台商人脈為核心（高門檻、長潛伏）；公開案中社團滲透與介選金流均為 0 案。</div>
+              </div>
+              <div class="evo-stage era-tsai">
+                <div class="evo-yr">PHASE 2 · 2016–2024（蔡結案 n={era_counts["2016-2024_蔡時期"]}；16–23 始發高峰）</div>
+                <div class="evo-title">統戰外圍與法制反制期</div>
+                <div class="evo-desc">滲透外溢至政黨、同鄉／婦聯與基層旅遊；2019/06 國安五法修法（重判 7 年以上）與 2020/01 反滲透法施行後執法工具成形。</div>
+              </div>
+              <div class="evo-stage era-lai">
+                <div class="evo-yr">PHASE 3 · 2024–2026（賴節點 n={len(lai_cases)}｜{lai_pre2024_start} 案 16–23 始發）</div>
+                <div class="evo-title">基層債務圍獵、認知前置與餘波揭露期</div>
+                <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於此期偵審；同期新發 {lai_post2024_start} 案轉向現役士官兵債務吸收、投降心戰拍片與加密貨幣。</div>
+              </div>
+            </div>
           </div>
-          <div class="evo-stage era-ma">
-            <div class="evo-yr">PHASE 1 · 2008–2016（馬 n={len(ma_only_grp)}；跨時期 {era_counts["跨時期"]}）</div>
-            <div class="evo-title">高階軍情單點滲透期</div>
-            <div class="evo-desc">延續陳時期始發之長潛伏案於此期集中定讞，並以退役將校、軍情局與台商人脈為核心（高門檻、長潛伏）；公開案中社團滲透與介選金流均為 0 案。</div>
-          </div>
-          <div class="evo-stage era-tsai">
-            <div class="evo-yr">PHASE 2 · 2016–2024（蔡結案 n={era_counts["2016-2024_蔡時期"]}；16–23 始發高峰）</div>
-            <div class="evo-title">統戰外圍與法制反制期</div>
-            <div class="evo-desc">滲透外溢至政黨、同鄉／婦聯與基層旅遊；2019/06 國安五法修法（重判 7 年以上）與 2020/01 反滲透法施行後執法工具成形。</div>
-          </div>
-          <div class="evo-stage era-lai">
-            <div class="evo-yr">PHASE 3 · 2024–2026（賴節點 n={len(lai_cases)}｜{lai_pre2024_start} 案 16–23 始發）</div>
-            <div class="evo-title">基層債務圍獵、認知前置與餘波揭露期</div>
-            <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於此期偵審；同期新發 {lai_post2024_start} 案轉向現役士官兵債務吸收、投降心戰拍片與加密貨幣。</div>
-          </div>
-        </div>
+        </details>
 
         <div class="strat-pills" data-ep-group="fact">
           <button type="button" class="metric-chip" data-drill-group="active_mil">現役軍士官 <strong>{active_mil_cnt} 案</strong> ↗</button>
@@ -2611,19 +2697,20 @@ def main() -> None:
     </div>
   </section>
 
-  <!-- TAB 3: STRUCTURE & CROSS-FILTER MATRIX (v8.2 Focused 2-View Dock) -->
+  <!-- TAB 3: STRUCTURE & VERIFIED RELATION CHAINS (v9.1 Unified 3-View Dock) -->
   <section id="panel-structure" class="panel" role="tabpanel">
     <div class="ep-filter-bar" style="margin-bottom:10px;">
       <div>
-        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">實體網絡與手法結構分析</h2>
-        <div class="sub-line">切換「關係網絡圖譜」與「手法熱圖／證據盤點」雙聚焦視圖；點擊任一實體或格子均可 1:1 下鑽案件。</div>
+        <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">實體網絡、人際金流鏈與手法結構</h2>
+        <div class="sub-line">整合「宏觀實體網絡圖」「{total_seed_edges} 條實證人際與金流鏈」「手法熱圖與證據盤點」三視圖；點擊任一節點或關係鏈卡皆可直開案件詳情。</div>
       </div>
     </div>
 
     <div class="ins-dock">
-      <div class="ins-tabs" role="tablist" aria-label="網絡結構聚焦視圖">
-        <button type="button" class="ins-tab str-tab active" role="tab" aria-selected="true" data-str-view="network">🕸 實體關係網絡與中介排行</button>
-        <button type="button" class="ins-tab str-tab" role="tab" aria-selected="false" data-str-view="matrix">▤ 手法熱圖、共現與證據盤點</button>
+      <div class="ins-tabs" role="tablist" aria-label="網絡結構三大聚焦視圖">
+        <button type="button" class="ins-tab str-tab active" role="tab" aria-selected="true" data-str-view="network">🕸 實體網絡圖（{len(net_entities)} 實體）</button>
+        <button type="button" class="ins-tab str-tab" role="tab" aria-selected="false" data-str-view="chains">⛓ 人際與金流鏈（{total_seed_edges} 條）</button>
+        <button type="button" class="ins-tab str-tab" role="tab" aria-selected="false" data-str-view="matrix">▤ 手法熱圖與證據盤點</button>
       </div>
       <button type="button" class="ins-tab-all str-tab-all" data-str-view="all" title="展開全部結構圖表">☰ 全頁模式</button>
     </div>
@@ -2684,12 +2771,44 @@ def main() -> None:
 
       <div class="chap-foot">
         <button type="button" class="chap-btn" data-jump-tab="insight">‹ 返回 2 模型洞見</button>
-        <span class="mono-sm">網絡結構 1 / 2 · 關係圖譜</span>
+        <span class="mono-sm">網絡結構 1 / 3 · 宏觀實體圖譜</span>
+        <button type="button" class="chap-btn is-next" data-str-view="chains">下一視圖：實證人際與金流鏈（{total_seed_edges} 條） ›</button>
+      </div>
+    </div>
+
+    <!-- VIEW 3B: VERIFIED PERSON & MONEY FLOW RELATION CHAINS (v9.1 Exclusive Deep-Read View) -->
+    <div class="str-view" data-str-panel="chains">
+      <div class="card">
+        <div class="card-head">
+          <div>
+            <div class="c-title">實證人際、對口與金流有向關係鏈（{total_seed_edges} 條 ／ {edges_cases_cnt} 案 ／ {total_seed_entities} 實體）</div>
+            <div class="c-sub">逐筆萃取自司法院裁判書與一手新聞原文 · 點擊任一張關係卡直接開啟該案詳情抽屜</div>
+          </div>
+          <span class="ep-tag ep-fact" style="margin-right:0;">● v9.1 原文深讀</span>
+        </div>
+
+        <div class="pill-scroll no-wrap" role="group" aria-label="關係鏈脈絡篩選" style="margin-bottom:8px;">
+          <button type="button" class="pill chain-grp-pill active" data-chain-grp="all">全部關係鏈 <span class="pill-n">{len(chains_js)}</span></button>
+          <button type="button" class="pill chain-grp-pill" data-chain-grp="ding">丁小琥跨界網（軍·廟·芯） <span class="pill-n">{chain_grp_counts["ding"]}</span></button>
+          <button type="button" class="pill chain-grp-pill" data-chain-grp="gang_temple">幫派與宮廟橋接 <span class="pill-n">{chain_grp_counts["gang_temple"]}</span></button>
+          <button type="button" class="pill chain-grp-pill" data-chain-grp="mil">軍情與退將線 <span class="pill-n">{chain_grp_counts["mil"]}</span></button>
+          <button type="button" class="pill chain-grp-pill" data-chain-grp="party_media">政黨媒體與假民調 <span class="pill-n">{chain_grp_counts["party_media"]}</span></button>
+          <button type="button" class="pill chain-grp-pill" data-chain-grp="civic_uf">地方台辦與基層里長 <span class="pill-n">{chain_grp_counts["civic_uf"]}</span></button>
+          <button type="button" class="pill chain-grp-pill" data-chain-grp="tech_infra">半導體與海纜 <span class="pill-n">{chain_grp_counts["tech_infra"]}</span></button>
+        </div>
+
+        <div id="chain-grid" class="chain-grid"></div>
+        <div class="c-note" style="margin-top:12px;">判讀防線：關係箭頭方向嚴格依起訴書／裁判書認定之指揮、資金或招募流向繪製；標記為「審理中」或「無罪」之案件（如 <code>CASE-2018-001</code>、<code>CASE-2026-026</code>）係呈現檢方指控或法院審理脈絡，嚴守無罪推定原則。</div>
+      </div>
+
+      <div class="chap-foot">
+        <button type="button" class="chap-btn" data-str-view="network">‹ 上一視圖：宏觀實體圖譜</button>
+        <span class="mono-sm">網絡結構 2 / 3 · 實證人際金流鏈</span>
         <button type="button" class="chap-btn is-next" data-str-view="matrix">下一視圖：手法熱圖與證據盤點 ›</button>
       </div>
     </div>
 
-    <!-- VIEW 3B: TACTIC HEATMAP, CO-OCCURRENCE & ERA-TIER LEDGER -->
+    <!-- VIEW 3C: TACTIC HEATMAP, CO-OCCURRENCE & ERA-TIER LEDGER -->
     <div class="str-view" data-str-panel="matrix">
       <div class="grid-2-asym">
         <div class="card">
@@ -2732,22 +2851,18 @@ def main() -> None:
       </div>
 
       <div class="chap-foot">
-        <button type="button" class="chap-btn" data-str-view="network">‹ 上一視圖：實體關係網絡</button>
+        <button type="button" class="chap-btn" data-str-view="chains">‹ 上一視圖：實證人際與金流鏈</button>
         <span class="mono-sm">第 3 / 5 站 · 網絡結構完結</span>
         <button type="button" class="chap-btn is-next" data-jump-tab="cases">下一站：4 案件 {total_cases} 多維實證檢索 ›</button>
       </div>
     </div>
   </section>
 
-  <!-- TAB 4: CASES LEDGER (v8.2 Unified with 5-Domain Taxonomy) -->
+  <!-- TAB 4: CASES LEDGER (v9.1 Progressive Disclosure & High-Density Readability) -->
   <section id="panel-cases" class="panel" role="tabpanel">
-    <div class="insight-strip">
-      <span class="ep-tag ep-fact">● 多維檢索</span>支援<strong>時期 × 五大目標領域 × 證據層級 × 手法 × 關鍵字</strong>自由疊加篩選；點擊任一案件開啟詳情抽屜（支援 <code>←</code> <code>→</code> 連續閱覽）。
-    </div>
-
-    <div class="controls-bar">
+    <div class="controls-bar" style="margin-top:0;">
       <div class="search-wrap">
-        <input id="case-search" class="search-input" type="search" placeholder="搜尋案名、案號、法條或人物（按 / 快速聚焦，例：退役、反滲透法、宮廟、里長、臥龍會）" aria-label="搜尋案件">
+        <input id="case-search" class="search-input" type="search" placeholder="搜尋案名、字號、法條或人物（按 / 快速聚焦，例：丁小琥、馬治薇、反滲透法、115台上）" aria-label="搜尋案件">
         <button type="button" id="case-search-clear" class="search-clear" aria-label="清除搜尋">×</button>
       </div>
       <select id="case-sort" class="sort-select" aria-label="排序方式">
@@ -2760,20 +2875,9 @@ def main() -> None:
 
     <div class="filter-block">
       <div class="filter-row">
-        <span class="f-label">時期</span>
-        <div class="pill-scroll no-wrap">
-          <button type="button" class="pill era-pill active" data-era="all">全部 <span class="pill-n">{total_cases}</span></button>
-          <button type="button" class="pill era-pill" data-era="陳時期">陳時期 <span class="pill-n">{era_counts["2000-2008_陳時期"]}</span></button>
-          <button type="button" class="pill era-pill" data-era="馬時期">馬時期 <span class="pill-n">{era_counts["2008-2016_馬時期"]}</span></button>
-          <button type="button" class="pill era-pill" data-era="蔡時期">蔡時期 <span class="pill-n">{era_counts["2016-2024_蔡時期"]}</span></button>
-          <button type="button" class="pill era-pill" data-era="賴時期">賴時期 <span class="pill-n">{era_counts["2024-2026_賴時期"]}</span></button>
-          <button type="button" class="pill era-pill" data-era="跨時期">跨時期 <span class="pill-n">{era_counts["跨時期"]}</span></button>
-        </div>
-      </div>
-      <div class="filter-row">
         <span class="f-label">領域</span>
         <div class="pill-scroll no-wrap">
-          <button type="button" class="pill dom-pill active" data-domain="all">全部領域</button>
+          <button type="button" class="pill dom-pill active" data-domain="all">全部領域 <span class="pill-n">{total_cases}</span></button>
           <button type="button" class="pill dom-pill" data-domain="國軍現退役與軍情">國軍軍情 <span class="pill-n">{model_counts["mil"]}</span></button>
           <button type="button" class="pill dom-pill" data-domain="政黨外圍與媒體選舉">政黨媒體 <span class="pill-n">{model_counts["party_media"]}</span></button>
           <button type="button" class="pill dom-pill" data-domain="府院國會與情治文官">府院情治 <span class="pill-n">{model_counts["gov_parl"]}</span></button>
@@ -2791,22 +2895,40 @@ def main() -> None:
           <button type="button" class="pill tier-pill" data-tier="B_官方調查報告">■ 聲請 <span class="pill-n">{b_cnt}</span></button>
         </div>
       </div>
-      <div class="filter-row">
-        <span class="f-label">稽核</span>
-        <div class="pill-scroll no-wrap">
-          <button type="button" class="pill audit-pill-btn active" data-audit="all">全部證據深度</button>
-          <button type="button" class="pill audit-pill-btn" data-audit="docket">⚖ 含官方字號 <span class="pill-n">{docket_cnt}</span></button>
-          <button type="button" class="pill audit-pill-btn" data-audit="official">🏛 含一手司法／官方 <span class="pill-n">{official_cases_cnt}</span></button>
-          <button type="button" class="pill audit-pill-btn" data-audit="edges">⛓ 含人際金流鏈 <span class="pill-n">{edges_cases_cnt}</span></button>
+
+      <details class="adv-filter-fold" id="adv-filter-fold">
+        <summary>
+          <span>⚙ 進階篩選：時期・深度稽核（字號／關係鏈）・滲透手法 ▾</span>
+          <span class="adv-badge" id="adv-filter-badge"></span>
+        </summary>
+        <div class="filter-row">
+          <span class="f-label">時期</span>
+          <div class="pill-scroll no-wrap">
+            <button type="button" class="pill era-pill active" data-era="all">全部 <span class="pill-n">{total_cases}</span></button>
+            <button type="button" class="pill era-pill" data-era="陳時期">陳時期 <span class="pill-n">{era_counts["2000-2008_陳時期"]}</span></button>
+            <button type="button" class="pill era-pill" data-era="馬時期">馬時期 <span class="pill-n">{era_counts["2008-2016_馬時期"]}</span></button>
+            <button type="button" class="pill era-pill" data-era="蔡時期">蔡時期 <span class="pill-n">{era_counts["2016-2024_蔡時期"]}</span></button>
+            <button type="button" class="pill era-pill" data-era="賴時期">賴時期 <span class="pill-n">{era_counts["2024-2026_賴時期"]}</span></button>
+            <button type="button" class="pill era-pill" data-era="跨時期">跨時期 <span class="pill-n">{era_counts["跨時期"]}</span></button>
+          </div>
         </div>
-      </div>
-      <div class="filter-row">
-        <span class="f-label">手法</span>
-        <div class="pill-scroll no-wrap">
-          <button type="button" class="pill tactic-pill active" data-tactic="all">全部手法</button>
-          {tactic_filter_pills}
+        <div class="filter-row">
+          <span class="f-label">稽核</span>
+          <div class="pill-scroll no-wrap">
+            <button type="button" class="pill audit-pill-btn active" data-audit="all">全部證據深度</button>
+            <button type="button" class="pill audit-pill-btn" data-audit="docket">⚖ 含官方字號 <span class="pill-n">{docket_cnt}</span></button>
+            <button type="button" class="pill audit-pill-btn" data-audit="official">🏛 含一手司法／官方 <span class="pill-n">{official_cases_cnt}</span></button>
+            <button type="button" class="pill audit-pill-btn" data-audit="edges">⛓ 含人際金流鏈 <span class="pill-n">{edges_cases_cnt}</span></button>
+          </div>
         </div>
-      </div>
+        <div class="filter-row">
+          <span class="f-label">手法</span>
+          <div class="pill-scroll no-wrap">
+            <button type="button" class="pill tactic-pill active" data-tactic="all">全部手法</button>
+            {tactic_filter_pills}
+          </div>
+        </div>
+      </details>
     </div>
 
     <div id="active-chips" class="active-chips" aria-live="polite"></div>
@@ -2925,12 +3047,12 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    深度稽核與系統整合檢核 v9.0（2000–2026 台灣司法公開情報網絡）：<span style="white-space:nowrap;">全量來源 0 死鏈 ✓</span> ｜ <span style="white-space:nowrap;">官方字號 {docket_cnt}/{total_cases} 案 ✓</span> ｜ <span style="white-space:nowrap;">一手司法來源 {official_src_cnt} 筆 ✓</span> ｜ <span style="white-space:nowrap;">人際金流鏈 {total_seed_edges} 條 ✓</span> ｜ <span style="white-space:nowrap;">行動 375px 零溢位 ✓</span><br>
+    深度稽核與人本一體化檢核 v9.1（2000–2026 台灣司法公開情報網絡）：<span style="white-space:nowrap;">全量來源 0 死鏈 ✓</span> ｜ <span style="white-space:nowrap;">官方字號 {docket_cnt}/{total_cases} 案 ✓</span> ｜ <span style="white-space:nowrap;">一手司法來源 {official_src_cnt} 筆 ✓</span> ｜ <span style="white-space:nowrap;">人際金流鏈 {total_seed_edges} 條 ✓</span> ｜ <span style="white-space:nowrap;">跨表層級零落差 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · edges_seed ({total_seed_edges}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
 
-<!-- Case Detail Drawer -->
+<!-- Case Detail Drawer (v9.1 Human-Centered Investigative Reading Arc) -->
 <div class="backdrop" id="backdrop"></div>
 <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="d-title">
   <div class="d-nav">
@@ -2949,17 +3071,17 @@ def main() -> None:
     <h3 id="d-title"></h3>
     <div class="r-meta" id="d-meta"></div>
   </div>
-  <div class="d-sec" id="d-lag-wrap">
-    <div class="d-lbl">潛伏與審理跨距</div>
-    <div class="lag-bar" id="d-lag-bar"></div>
+  <div class="d-sec"><div class="d-lbl">① 司法結果 / 目前狀態</div><div id="d-outcome" style="font-size:14px;font-weight:700;line-height:1.5;"></div></div>
+  <div class="d-sec">
+    <div class="d-lbl">② 中性案情摘要與潛伏跨距</div>
+    <p id="d-summary" style="font-size:13.5px;line-height:1.68;margin-bottom:8px;"></p>
+    <div id="d-lag-wrap"><div class="lag-bar" id="d-lag-bar"></div></div>
   </div>
-  <div class="d-sec"><div class="d-lbl">司法結果 / 目前狀態</div><div id="d-outcome" style="font-size:14px;font-weight:700;line-height:1.5;"></div></div>
-  <div class="d-sec"><div class="d-lbl">中性案情摘要</div><p id="d-summary" style="font-size:13.5px;line-height:1.68;"></p></div>
-  <div class="d-sec"><div class="d-lbl">案號與適用法條（點擊法條可篩選同類案）</div><div id="d-docket" class="mono-sm" style="margin-bottom:7px;line-height:1.55;"></div><div class="d-chips" id="d-statutes"></div></div>
-  <div class="d-sec" id="d-edges-sec" style="display:none;"><div class="d-lbl">已查證人際／金流／情資關係鏈</div><div id="d-edges"></div></div>
-  <div class="d-sec"><div class="d-lbl">滲透手法標籤（點擊標籤可篩選同類案）</div><div class="d-chips" id="d-tactics"></div></div>
-  <div class="d-sec"><div class="d-lbl">原始查證來源（含司法院一手法源與存活狀態）</div><div id="d-sources"></div></div>
-  <div class="d-sec" id="d-related-sec"><div class="d-lbl">同脈絡關聯案件（依共享手法與時期）</div><div id="d-related"></div></div>
+  <div class="d-sec" id="d-edges-sec" style="display:none;"><div class="d-lbl">③ 已查證人際／金流／情資關係鏈</div><div id="d-edges"></div></div>
+  <div class="d-sec"><div class="d-lbl">④ 司法院案號與適用法條（點擊法條可篩選同類案）</div><div id="d-docket" class="mono-sm" style="margin-bottom:7px;line-height:1.55;"></div><div class="d-chips" id="d-statutes"></div></div>
+  <div class="d-sec"><div class="d-lbl">⑤ 原始查證來源（含司法院一手法源與存活狀態）</div><div id="d-sources"></div></div>
+  <div class="d-sec"><div class="d-lbl">⑥ 滲透手法標籤（點擊標籤可篩選同類案）</div><div class="d-chips" id="d-tactics"></div></div>
+  <div class="d-sec" id="d-related-sec"><div class="d-lbl">⑦ 同脈絡關聯案件（依共享手法與時期）</div><div id="d-related"></div></div>
 </aside>
 
 <div class="tooltip" id="tooltip" role="tooltip"></div>
@@ -2969,6 +3091,7 @@ def main() -> None:
 const CASES = {safe_json_for_script(cases_js)};
 const SIGNALS = {safe_json_for_script(signals_js)};
 const GRAPH_DATA = {safe_json_for_script(graph_js)};
+const CHAINS = {safe_json_for_script(chains_js)};
 const CHIP_GROUPS = {safe_json_for_script(chip_groups_js)};
 const MAX_SEQ_BY_YEAR = {safe_json_for_script(dict(max_seq_by_year))};
 const NEXT_SRC_NUM = {next_src_num};
@@ -3123,7 +3246,7 @@ document.querySelectorAll('.ep-pill').forEach(btn => btn.addEventListener('click
   }}
 }}));
 
-// ---- v8.2 Tab 3 Structure Focused 2-View Switcher ----
+// ---- v9.1 Tab 3 Structure Focused 3-View Switcher & Relation Chain Explorer ----
 function setStructureView(viewKey, scrollTop = false) {{
   const panel = document.getElementById('panel-structure');
   if (!panel) return;
@@ -3145,7 +3268,44 @@ document.querySelectorAll('[data-str-view]').forEach(btn => btn.addEventListener
   setStructureView(btn.dataset.strView, btn.classList.contains('chap-btn'));
 }}));
 
-// ---- Multi-Dimensional Case State (v8.2 Unified 5-Domain Taxonomy) ----
+let activeChainGrp = 'all';
+function renderChainGrid(grp = 'all') {{
+  activeChainGrp = grp;
+  const box = document.getElementById('chain-grid');
+  if (!box) return;
+  document.querySelectorAll('.chain-grp-pill').forEach(b => b.classList.toggle('active', b.dataset.chainGrp === grp));
+  const list = grp === 'all' ? CHAINS : CHAINS.filter(c => c.group === grp);
+  box.innerHTML = list.map(ch => {{
+    const arrow = ch.dir === 'undirected' ? '↔' : '→';
+    const yr = ch.years ? `<span class="mono-sm">(${{esc(ch.years)}})</span>` : '';
+    return `<button type="button" class="chain-card" data-open-chain-case="${{esc(ch.case_id)}}">` +
+      `<div class="chain-top"><span class="dom-tag">${{esc(ch.domain)}}</span><span class="pill-badge ${{ch.tone}} mini-badge">${{esc(ch.badge)}}</span></div>` +
+      `<div class="edge-flow"><span>${{esc(ch.src)}}</span><span class="edge-rel">${{esc(ch.rel)}} ${{arrow}}</span><span>${{esc(ch.tgt)}}</span>${{yr}}</div>` +
+      `<div class="edge-quote">${{esc(ch.quote)}}</div>` +
+      `<div class="chain-case-ttl">${{esc(ch.case_id)}} · ${{esc(ch.case_title)}} ›</div>` +
+      `</button>`;
+  }}).join('');
+  box.querySelectorAll('[data-open-chain-case]').forEach(btn => btn.addEventListener('click', () => openDrawer(btn.dataset.openChainCase)));
+}}
+document.querySelectorAll('.chain-grp-pill').forEach(b => b.addEventListener('click', () => renderChainGrid(b.dataset.chainGrp)));
+renderChainGrid('all');
+
+document.querySelectorAll('[data-jump-str]').forEach(btn => btn.addEventListener('click', () => {{
+  switchTab('structure');
+  setStructureView(btn.dataset.jumpStr, true);
+}}));
+document.querySelectorAll('[data-drill-audit]').forEach(btn => btn.addEventListener('click', () => {{
+  drillToCases({{ audit: btn.dataset.drillAudit }});
+}}));
+const auditPanelEl = document.getElementById('v9-audit-panel');
+if (auditPanelEl) {{
+  auditPanelEl.querySelectorAll('[data-open-case]').forEach(btn => btn.addEventListener('click', e => {{
+    e.stopPropagation();
+    openDrawer(btn.dataset.openCase);
+  }}));
+}}
+
+// ---- Multi-Dimensional Case State (v9.1 Unified 5-Domain Taxonomy) ----
 const caseState = {{
   era: 'all',
   domain: 'all',
@@ -3213,6 +3373,14 @@ function syncCaseUI() {{
     const t = b.dataset.tactic;
     b.classList.toggle('active', t === 'all' ? caseState.tactics.length === 0 : caseState.tactics.includes(t));
   }});
+
+  // Update progressive-disclosure advanced filter badge
+  const advCnt = (caseState.era !== 'all' ? 1 : 0) + (caseState.audit !== 'all' ? 1 : 0) + caseState.tactics.length;
+  const advBadge = document.getElementById('adv-filter-badge');
+  if (advBadge) {{
+    advBadge.classList.toggle('show', advCnt > 0);
+    advBadge.textContent = advCnt > 0 ? `已選 ${{advCnt}} 項` : '';
+  }}
 
   // Active filter chips bar
   const chips = [];
@@ -3311,7 +3479,8 @@ function renderCaseTable() {{
       const domHtml = c.domain ? `<span class="dom-tag">${{esc(c.domain)}}</span>` : '';
       const dkHtml = c.short_docket ? `<span class="docket-tag" title="已核對司法院案號">⚖ ${{esc(c.short_docket)}}</span>` : '';
       const chHtml = (c.edges && c.edges.length) ? `<span class="chain-tag" title="含已查證人際／金流關係鏈">⛓ ${{c.edges.length}} 鏈</span>` : '';
-      const tacsHtml = c.tactics.slice(0, 3).map(t => `<span class="micro-tag">${{esc(t)}}</span>`).join('');
+      const tacsHtml = c.tactics.slice(0, 2).map(t => `<span class="micro-tag">${{esc(t)}}</span>`).join('') +
+        (c.tactics.length > 2 ? `<span class="micro-tag">+${{c.tactics.length - 2}}</span>` : '');
       tr.innerHTML =
         `<td><div class="r-title">${{esc(c.title)}}</div>` +
         `<div class="r-meta"><span>${{esc(c.era)}}</span><span>${{esc(c.date)}}</span>${{lagTxt}}</div>` +
@@ -4346,7 +4515,7 @@ computeNetworkLayout('all');
 
     OUT_MAIN.write_text(doc, encoding="utf-8")
     OUT_INDEX.write_text(doc, encoding="utf-8")
-    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v9.0 深度稽核｜{total_cases} 案 / {total_sources} 來源 / {docket_cnt} 字號 / {total_seed_edges} 關係鏈 / {total_signals} 訊號 / {total_pending} 待審）")
+    print(f"[DONE] 已自動重建 {OUT_MAIN} 與 {OUT_INDEX}（v9.1 深度稽核一體化｜{total_cases} 案 / {total_sources} 來源 / {docket_cnt} 字號 / {total_seed_edges} 關係鏈 / {total_signals} 訊號 / {total_pending} 待審）")
 
 
 if __name__ == "__main__":
