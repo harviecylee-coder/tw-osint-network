@@ -467,6 +467,17 @@ def main() -> None:
             f'<span class="cn-lbl">{html.escape(label)}</span></span>'
         )
 
+    # Dynamic B-tier footnote (automatically lists all B_官方調查報告 cases)
+    b_cases = [c for c in cases if c.get("evidence_tier") == "B_官方調查報告"]
+    if b_cases:
+        b_note_items = "、".join(
+            f'{html.escape(c.get("case_title",""))}（<code>{html.escape(c.get("case_id",""))}</code>）'
+            for c in b_cases
+        )
+        b_tier_note = f"註：B 級官方聲請／行政裁罰共 {len(b_cases)} 案，包含：{b_note_items}。"
+    else:
+        b_tier_note = "註：目前無 B 級官方聲請或行政裁罰紀錄。"
+
     chains_html = f'''
       <div class="chain-list">
         <div class="chain-item">
@@ -488,13 +499,43 @@ def main() -> None:
         <div class="chain-item">
           <div class="chain-head"><strong>宗教／社團掩護 → 現役軍士官滲透鏈</strong><span>以媽祖交流、宮廟問事與政黨外圍接觸退／現役軍人</span></div>
           <div class="chain-track">
+            {chain_node("2024", "屈宏義復康聯盟黨", "tone-risk", target_case="CASE-2024-001")}
+            <span class="cn-arr">→</span>
             {chain_node("2025", "國安局宮廟警示", "tone-warn", target_sig="SIG-2025-002")}
             <span class="cn-arr">→</span>
-            {chain_node("2025", "屈宏義復康聯盟黨", "tone-warn", target_case="CASE-2025-008")}
-            <span class="cn-arr">→</span>
-            {chain_node("2026", "丁小琥媽祖交流網", "tone-warn", target_case="CASE-2026-007")}
+            {chain_node("2026", "丁小琥媽祖交流網", "tone-risk", target_case="CASE-2026-007")}
             <span class="cn-arr">→</span>
             {chain_node("2026", "周宇平空軍上校案", "tone-warn", target_case="CASE-2026-008")}
+          </div>
+        </div>
+        <div class="chain-item">
+          <div class="chain-head"><strong>新住民組織／政黨候選人反滲透法演進鏈</strong><span>從無罪發回更審到重判定讞，劃出境外資金與網軍介選司法紅線</span></div>
+          <div class="chain-track">
+            {chain_node("2026", "周滿芝國安法8年定讞", "tone-risk", target_case="CASE-2026-019")}
+            <span class="cn-arr">→</span>
+            {chain_node("2026", "馬治薇泰達幣2年8月定讞", "tone-risk", target_case="CASE-2026-020")}
+            <span class="cn-arr">→</span>
+            {chain_node("2026", "徐春鶯一審7年", "tone-warn", target_case="CASE-2026-023")}
+            <span class="cn-arr">→</span>
+            {chain_node("2026", "周曉芸網軍案起訴", "tone-warn", target_case="CASE-2026-025")}
+            <span class="cn-arr">⇢</span>
+            {chain_node("2026", "林乃立20萬交保", "tone-warn", target_sig="SIG-2026-008")}
+          </div>
+        </div>
+        <div class="chain-item">
+          <div class="chain-head"><strong>同案系／同人物跨時期司法對照</strong><span>對照有罪確定、無罪確定與另案偵辦的舉證邊界</span></div>
+          <div class="chain-track">
+            {chain_node("2017", "周泓旭未遂定讞", "tone-risk", target_case="CASE-2017-001")}
+            <span class="cn-arr">↔</span>
+            {chain_node("2018", "王炳忠等5人無罪", "tone-pos", target_case="CASE-2018-001")}
+            <span class="cn-arr">｜</span>
+            {chain_node("2014", "張顯耀洩密不起訴", "tone-pos", target_case="CASE-2014-002")}
+            <span class="cn-arr">↔</span>
+            {chain_node("2025", "張顯耀反滲透法起訴", "tone-warn", target_case="CASE-2025-012")}
+            <span class="cn-arr">｜</span>
+            {chain_node("2026", "林德旺舊案二審無罪", "tone-pos", target_case="CASE-2025-008")}
+            <span class="cn-arr">⇢</span>
+            {chain_node("2026", "林德旺新案羈押", "tone-warn", target_sig="SIG-2026-007")}
           </div>
         </div>
         <div class="chain-item">
@@ -503,14 +544,6 @@ def main() -> None:
             {chain_node("2015", "101廣場衝突判刑", "tone-muted", target_sig="SIG-2015-001")}
             <span class="cn-arr">→</span>
             {chain_node("2022", "賄選定讞＋反滲透通緝", "tone-risk", target_case="CASE-2022-002")}
-          </div>
-        </div>
-        <div class="chain-item">
-          <div class="chain-head"><strong>周泓旭關聯案系</strong><span>同案系對照：有罪確定 vs 無罪確定的法院舉證門檻</span></div>
-          <div class="chain-track">
-            {chain_node("2017", "吸收外交人員未遂(1年2月)", "tone-risk", target_case="CASE-2017-001")}
-            <span class="cn-arr">↔</span>
-            {chain_node("2018", "王炳忠等5人無罪確定", "tone-pos", target_case="CASE-2018-001")}
           </div>
         </div>
       </div>'''
@@ -559,19 +592,19 @@ def main() -> None:
 
     # Entity-Case Bipartite Network Graph Data (dynamic broker centrality & clusters)
     entity_defs = [
-        ("ENT-CCP-MIL", "中共軍情／國安部", "ccp", ["military"], "情治", ["解放軍", "國安部", "情治", "軍情", "中共情工", "情工"]),
-        ("ENT-CCP-UF", "台辦／統戰部", "ccp", ["party_org", "civic_temple"], "台辦", ["台辦", "統戰部", "國台辦"]),
+        ("ENT-CCP-MIL", "中共軍情／國安部", "ccp", ["military"], "情治", ["解放軍", "國安部", "情治", "軍情", "中共情工", "情工", "武警"]),
+        ("ENT-CCP-UF", "台辦／統戰部", "ccp", ["party_org", "civic_temple"], "台辦", ["台辦", "統戰部", "國台辦", "統戰組織"]),
         ("ENT-FIN-UG", "地下匯兌／虛擬幣", "broker", ["fin_media", "military"], "地下匯兌", ["地下匯兌", "虛擬貨幣", "泰達幣", "標會"]),
         ("ENT-ORG-TUP", "統促黨", "broker", ["party_org", "civic_temple", "fin_media"], "統促黨", ["統促黨", "中華統一促進黨"]),
-        ("ENT-ORG-BIZ", "台商／退軍協會", "broker", ["party_org", "military"], "協會", ["台商", "退伍軍人", "商圈", "交流協會", "同鄉會"]),
-        ("ENT-BRK-WOL", "臥龍會／債務放款網", "broker", ["military", "fin_media"], "放款", ["臥龍會", "放款", "欠債", "簽賭", "地下錢莊"]),
+        ("ENT-ORG-BIZ", "台商／退軍協會", "broker", ["party_org", "military"], "協會", ["台商", "退伍軍人", "商圈", "交流協會", "剪刀廠"]),
+        ("ENT-ORG-NEWCOMER", "新住民／同鄉會協會", "broker", ["party_org", "civic_temple"], "新住民", ["新住民", "同鄉會", "中配", "陸配", "婦女聯合會", "兩岸活動交流"]),
+        ("ENT-ORG-SMALL", "統聯／復康／台共小黨", "broker", ["party_org", "military"], "統一聯盟", ["復康聯盟黨", "屈宏義", "人民共產黨", "林德旺", "統一聯盟黨", "和平統一黨", "愛國同心會"]),
+        ("ENT-BRK-WOL", "臥龍會／債務放款網", "broker", ["military", "fin_media"], "欠債", ["臥龍會", "放款", "欠債", "簽賭", "地下錢莊", "負債"]),
         ("ENT-BRK-DIN", "丁小琥網絡", "broker", ["military", "civic_temple"], "丁小琥", ["丁小琥", "周宇平"]),
         ("ENT-BRK-ZHO", "周泓旭／星火網", "broker", ["party_org"], "周泓旭", ["周泓旭", "王炳忠"]),
-        ("ENT-ORG-MIN", "中華婦聯／同心會", "broker", ["party_org"], "何建華", ["婦女聯合會", "何建華", "愛國同心會", "張秀葉"]),
-        ("ENT-ORG-NEW", "復康聯盟／台共黨", "broker", ["party_org", "military"], "復康", ["復康聯盟黨", "屈宏義", "人民共產黨", "林德旺"]),
         ("ENT-CIV-VIL", "基層里長網絡", "civic", ["civic_temple", "party_org"], "里長", ["里長", "村里長"]),
         ("ENT-CIV-TMP", "宮廟／媽祖系統", "civic", ["civic_temple", "military"], "宮廟", ["宮廟", "媽祖", "寺廟", "宗教", "神明"]),
-        ("ENT-MED-COG", "媒體／廣播網紅", "civic", ["fin_media", "party_org"], "媒體認知", ["主播", "記者", "廣播", "電台", "假民調", "媒體認知"]),
+        ("ENT-MED-COG", "媒體／網軍／假民調", "civic", ["fin_media", "party_org"], "媒體認知", ["主播", "記者", "廣播", "電台", "假民調", "媒體認知", "網軍"]),
         ("ENT-MIL-ARM", "陸軍體系", "mil", ["military"], "陸軍", ["陸軍"]),
         ("ENT-MIL-AIR", "空軍體系", "mil", ["military"], "空軍", ["空軍"]),
         ("ENT-MIL-NAV", "海軍／海巡體系", "mil", ["military"], "海軍", ["海軍", "海巡"]),
@@ -618,7 +651,7 @@ def main() -> None:
         net_cases.append(
             {
                 "id": cid,
-                "label": c.get("case_title", "")[:16],
+                "label": c.get("case_title", "")[:10],
                 "title": c.get("case_title", ""),
                 "era": short_era(c.get("era_period", "")),
                 "year": (c.get("disclosure_date") or "")[:4],
@@ -938,6 +971,7 @@ def main() -> None:
   .c-note{{font-size:11.5px;color:var(--muted);margin-top:9px;line-height:1.5;}}
 
   .grid-2{{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px;}}
+  .grid-2 > *, .grid-2-asym > *, .net-layout > *, .card{{min-width:0;}}
   @media(min-width:760px){{.grid-2{{grid-template-columns:1fr 1fr;}}.grid-2 .card{{margin-bottom:0;}}}}
   .grid-2-asym{{display:grid;grid-template-columns:1fr;gap:14px;margin-bottom:14px;}}
   @media(min-width:820px){{.grid-2-asym{{grid-template-columns:1.25fr 1fr;}}.grid-2-asym .card{{margin-bottom:0;}}}}
@@ -1490,7 +1524,7 @@ def main() -> None:
 
     <div class="card">
       <div class="c-title" style="margin-bottom:6px;">深度分析導航</div>
-      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">跨案實體關聯鏈、Fisher 檢定與中共戰略推估</div><div class="j-sub">4 條可點擊演化鏈 · 2008–2026 演化 → 2027–2028 四大觀測指標</div></div><span class="j-go">看洞見 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">跨案實體關聯鏈、Fisher 檢定與中共戰略推估</div><div class="j-sub">5 條可點擊演化鏈 · 2008–2026 演化 → 2027–2028 四大觀測指標</div></div><span class="j-go">看洞見 ›</span></button>
       <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">完整 8 手法 × 4 時期互動熱圖與共現組合</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 補齊媒體認知與黑幫外圍</div></div><span class="j-go">看結構 ›</span></button>
       <button type="button" class="jump-btn" data-jump-tab="signals"><div><div class="j-main">查證爭議訊號與 AI 回填待審分流</div><div class="j-sub">已查證訊號 {total_signals} 則 · 自動回填待人工複核 {total_pending} 則（支援搜尋與分頁）</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
     </div>
@@ -1513,7 +1547,7 @@ def main() -> None:
 
     <div class="card">
       <div class="card-head">
-        <div class="c-title">4 條跨時期關鍵實體演化鏈</div>
+        <div class="c-title">5 條跨時期關鍵實體演化鏈</div>
         <div class="c-sub">點擊任一節點 → 直接開啟案件詳情或爭議訊號</div>
       </div>
       {chains_html}
@@ -1693,13 +1727,13 @@ def main() -> None:
       </div>
       <div class="table-scroll">
         <table class="ledger" style="font-size:13px;">
-          <thead><tr><th>時期（小計）</th><th class="num">定讞 A1</th><th class="num">審理 A2</th><th class="num">無罪 A3</th><th class="num">官方聲請 B</th></tr></thead>
+          <thead><tr><th>時期（小計）</th><th class="num">定讞 A1</th><th class="num">審理 A2</th><th class="num">無罪 A3</th><th class="num">官方處分／聲請 B</th></tr></thead>
           <tbody>
             {era_tier_table_html}
           </tbody>
         </table>
       </div>
-      <div class="c-note">註：B 級官方聲請目前為內政部向憲法法庭聲請解散中華統一促進黨案（<code>CASE-2026-001</code>）。</div>
+      <div class="c-note">{b_tier_note}</div>
     </div>
   </section>
 
@@ -1831,7 +1865,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    人本互動設計檢核 v6.2：總覽→下鑽→詳情全鏈路聯動 ✓ ｜ 實體×案件互動關係網絡圖譜 ✓ ｜ 8 手法完整熱圖 ✓ ｜ 待審新訊重複偵測與 CSV 升格工作台 ✓ ｜ 桌機 1040px＋手機 375px 適配 ✓<br>
+    人本互動設計檢核 v6.2：<span style="white-space:nowrap;">總覽→下鑽→詳情全鏈路聯動 ✓</span> ｜ <span style="white-space:nowrap;">實體×案件互動關係網絡圖譜 ✓</span> ｜ <span style="white-space:nowrap;">8 手法完整熱圖 ✓</span> ｜ <span style="white-space:nowrap;">待審重複偵測與 CSV 升格工作台 ✓</span> ｜ <span style="white-space:nowrap;">桌機 1040px＋手機 375px 適配 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending})
   </footer>
 </main>
@@ -2246,7 +2280,7 @@ function computeNetworkLayout(cluster) {{
         const ux = dx / d, uy = dy / d;
         a.vx -= ux * f; a.vy -= uy * f;
         b.vx += ux * f; b.vy += uy * f;
-        const minD = a.r + b.r + (bothEnt ? 34 : 11);
+        const minD = a.r + b.r + (bothEnt ? 36 : 16);
         if (d < minD) {{
           const push = (minD - d) * 0.42;
           a.vx -= ux * push; a.vy -= uy * push;
