@@ -289,7 +289,6 @@ def main() -> None:
                 return f'{pv:.4f} <span class="pill-badge tone-warn mini-badge">◐邊緣</span>'
             return f'{pv:.4f} <span class="pill-badge tone-muted mini-badge">○未顯</span>'
 
-        sub_tag = f'<br><span class="mono-sm">{extra_note}</span>' if extra_note else ""
         is_sz = bool(extra_note)
         fisher_stats.append(
             {
@@ -303,7 +302,7 @@ def main() -> None:
         )
         fisher_rows.append(
             f'<tr class="click-row" {drill_attr} title="點擊下鑽檢視相關案件">'
-            f'<td><strong>{lbl}</strong>{sub_tag}</td>'
+            f'<td><strong>{lbl}</strong></td>'
             f'<td class="num mono-cell">{p_ma_all}%→{p_post_all}%<br>{p_badge(pv_all, is_sz)}</td>'
             f'<td class="num mono-cell">{p_ma_ex}%→{p_post_ex}%<br>{p_badge(pv_ex, is_sz)}</td></tr>'
         )
@@ -757,7 +756,7 @@ def main() -> None:
     r90_top_tacs = "／".join(f"{t}({n})" for t, n in r90_tacs.most_common(3)) or "尚無新增"
     r90_latest_btns = "".join(
         f'<button type="button" class="ai-cite-btn" data-open-case="{html.escape(c["case_id"])}" '
-        f'title="{html.escape(c["case_title"])}">{html.escape(c["case_id"])} {html.escape(c["case_title"][:8])}…</button>'
+        f'title="{html.escape(c["case_title"])}">{html.escape(c["case_id"])} ›</button>'
         for c in recent_90_cases[:4]
     )
 
@@ -775,28 +774,28 @@ def main() -> None:
     rule_pulse_html = f'''
       <div class="pulse-block" data-ep-group="fact">
         <div class="pulse-head">
-          <div><span class="ep-tag ep-fact">● 實證規則引擎</span><strong>每次建置即時重算（零幻覺）</strong></div>
-          <span class="mono-sm">基準：{total_cases} 案 · 指紋 #{dataset_fingerprint[:8]}</span>
+          <div><span class="ep-tag ep-fact">● 實證規則引擎</span><strong>每次建置即時重算</strong></div>
+          <span class="mono-sm nowrap">{total_cases} 案 · #{dataset_fingerprint[:8]}</span>
         </div>
         <div class="pulse-grid">
           <div class="pulse-cell">
-            <div class="pulse-k">近期 90 天揭露脈動（{html.escape(cutoff_90_str)} 起）</div>
+            <div class="pulse-k">近 90 天揭露脈動（{html.escape(cutoff_90_str)} 起）</div>
             <div class="pulse-v">共 <strong>{len(recent_90_cases)} 案</strong>（定讞 {r90_a1} · 審理 {r90_a2} · 無罪 {r90_a3}）</div>
-            <div class="pulse-sub">高頻手法：{html.escape(r90_top_tacs)}</div>
+            <div class="pulse-sub">高頻：{html.escape(r90_top_tacs)}</div>
             <div class="ai-cites" style="margin-top:6px;">
-              <button type="button" class="ai-cite-btn ai-cite-strong" data-drill-group="recent_90d">下鑽近 90 天 {len(recent_90_cases)} 案 ›</button>
+              <button type="button" class="ai-cite-btn ai-cite-strong" data-drill-group="recent_90d">下鑽 {len(recent_90_cases)} 案 ›</button>
               {r90_latest_btns}
             </div>
           </div>
           <div class="pulse-cell">
-            <div class="pulse-k">Fisher 檢定自動結論判讀</div>
-            <div class="pulse-v">穩健顯著（剔除 A3 仍 p&lt;0.05）：<strong>{html.escape(robust_txt)}</strong></div>
-            <div class="pulse-sub">邊緣顯著：{html.escape(marginal_txt)} ｜ 跨時期持續未降：{html.escape(persist_txt)}（反滲透法為 2020 新法結構性零）。</div>
+            <div class="pulse-k">Fisher 檢定即時判讀</div>
+            <div class="pulse-v">穩健顯著：<strong>{html.escape(robust_txt)}</strong></div>
+            <div class="pulse-sub">邊緣：{html.escape(marginal_txt)} ｜ 持續未降：{html.escape(persist_txt)}。</div>
           </div>
           <div class="pulse-cell">
-            <div class="pulse-k">剔除無罪後核心結構摘要</div>
-            <div class="pulse-v">Top 3 非無罪節點：<strong>{html.escape(top3_brokers_txt)}</strong></div>
-            <div class="pulse-sub">最高頻複合手法：{html.escape(top_pair_lbl)}；目前另有 <strong>{total_pending} 則</strong>待審新訊佇列待人工查核。</div>
+            <div class="pulse-k">剔除無罪後核心節點</div>
+            <div class="pulse-v"><strong>{html.escape(top3_brokers_txt)}</strong></div>
+            <div class="pulse-sub">最高頻複合：{html.escape(top_pair_lbl)}；待審佇列 {total_pending} 則。</div>
           </div>
         </div>
       </div>'''
@@ -819,9 +818,9 @@ def main() -> None:
         ai_gen_at = str(ai_data.get("generated_at") or "")
         is_synced = ai_fp == dataset_fingerprint
         sync_pill = (
-            f'<span class="pill-badge tone-pos mini-badge">✓ 已同步主庫 #{ai_fp[:8]}</span>'
+            f'<span class="pill-badge tone-pos mini-badge">✓ 同步 #{ai_fp[:8]}</span>'
             if is_synced
-            else f'<span class="pill-badge tone-warn mini-badge">◐ 主庫已更新（簡報基準 {ai_cnt} 案 ≠ 現行 {total_cases} 案，待排程自動重推）</span>'
+            else f'<span class="pill-badge tone-warn mini-badge">◐ 待重推（{ai_cnt}→{total_cases}案）</span>'
         )
         val_info = ai_data.get("validation") or {}
         val_valid = val_info.get("valid_cited_ids_count", 0)
@@ -852,7 +851,7 @@ def main() -> None:
             watch_rows.append(
                 f'<div class="ai-watch-row">'
                 f'<strong>{html.escape(w.get("indicator", ""))}</strong>'
-                f'<span class="ai-trig">觸發條件：{html.escape(w.get("trigger_condition", ""))}</span>'
+                f'<span class="ai-trig">觸發：{html.escape(w.get("trigger_condition", ""))}</span>'
                 f'<div class="pulse-sub">{html.escape(w.get("rationale", ""))}</div>'
                 f'</div>'
             )
@@ -861,7 +860,7 @@ def main() -> None:
         for ch in (ins.get("counter_hypotheses") or [])[:2]:
             counter_rows.append(
                 f'<div class="ai-counter-item">'
-                f'<strong>反證視角｜{html.escape(ch.get("angle", ""))}：</strong>'
+                f'<strong>反證｜{html.escape(ch.get("angle", ""))}：</strong>'
                 f'{html.escape(ch.get("explanation", ""))}'
                 f'</div>'
             )
@@ -869,23 +868,27 @@ def main() -> None:
         ai_briefing_html = f'''
       <div class="ai-block" data-ep-group="hyp">
         <div class="pulse-head">
-          <div><span class="ep-tag ep-hyp">◇ AI 動態戰略簡報</span><strong>隨主庫異動自動重新推理（獨立於人工實證主幹）</strong></div>
-          <div class="ai-meta-bar">{sync_pill} <span class="mono-sm">{html.escape(ai_model)} · {html.escape(ai_gen_at)}</span></div>
+          <div><span class="ep-tag ep-hyp">◇ AI 動態戰略簡報</span><strong>隨主庫異動自動重推</strong></div>
+          <div class="ai-meta-bar">{sync_pill} <span class="mono-sm nowrap">{html.escape(ai_model)} · {html.escape(ai_gen_at)}</span></div>
         </div>
         <div class="ai-brief-box">{html.escape(ins.get("executive_brief", ""))}</div>
         <div class="ai-pat-grid">{"".join(pat_cards)}</div>
-        <div class="grid-2" style="margin-top:10px;margin-bottom:0;">
-          <div class="pulse-cell">
-            <div class="pulse-k">AI 動態觀測指標與觸發條件</div>
-            {"".join(watch_rows)}
+        <details class="ed-fold">
+          <summary>AI 動態觀測指標（{len(watch_rows)}）與反證視角（{len(counter_rows)}）· 案號防幻覺核對 {val_valid}/{val_valid + val_stripped} 通過</summary>
+          <div class="ed-fold-body">
+            <div class="grid-2" style="margin-bottom:0;">
+              <div class="pulse-cell" style="background:var(--surface);">
+                <div class="pulse-k">觀測指標與觸發條件</div>
+                {"".join(watch_rows)}
+              </div>
+              <div class="pulse-cell" style="background:var(--surface);">
+                <div class="pulse-k">反證與競爭假說提醒</div>
+                {"".join(counter_rows)}
+                <div class="c-note" style="margin-top:8px;">{html.escape(ins.get("confidence_note", ""))}</div>
+              </div>
+            </div>
           </div>
-          <div class="pulse-cell">
-            <div class="pulse-k">AI 反證與競爭假說提醒</div>
-            {"".join(counter_rows)}
-            <div class="c-note" style="margin-top:8px;">{html.escape(ins.get("confidence_note", ""))}</div>
-          </div>
-        </div>
-        <div class="c-note">防幻覺後驗稽核：所有引用案號皆經主庫比對（有效引用 {val_valid} 筆、剔除無效 {val_stripped} 筆）；點擊任一 <code>CASE-*</code> 膠囊可直接核對原始案件詳情。</div>
+        </details>
       </div>'''
     else:
         ai_briefing_html = f'''
@@ -969,8 +972,13 @@ def main() -> None:
     for s in signals:
         sid = s.get("signal_id", "")
         ds = s.get("dispute_status", "")
-        st_badge = "△ 爭議併陳" if ds == "disputed" else "○ 無罪／判決"
-        st_cls = "tone-warn" if ds == "disputed" else "tone-pos"
+        sig_blob = (s.get("counter_statement") or "") + (s.get("signal_title") or "")
+        if ds == "disputed":
+            st_badge, st_cls = "△ 爭議併陳", "tone-warn"
+        elif any(k in sig_blob for k in ("無罪", "不起訴", "查無不法")):
+            st_badge, st_cls = "○ 無罪／不起訴", "tone-pos"
+        else:
+            st_badge, st_cls = "■ 官方／已確認", "tone-info"
         sdate = s.get("first_reported_date", "")
         era_key = "ma" if sdate < "2016-05-20" else ("tsai" if sdate < "2024-05-20" else "lai")
         pid = (s.get("promoted_case_id") or "").strip()
@@ -1128,15 +1136,15 @@ def main() -> None:
     --surface-2:#272724;
     --tint:#2C2C28;
     --ink:#F1EFE9;
-    --muted:#A7A297;
-    --line:rgba(241,239,233,0.10);
-    --line-strong:rgba(241,239,233,0.22);
+    --muted:#BEB9AE;
+    --line:rgba(241,239,233,0.11);
+    --line-strong:rgba(241,239,233,0.24);
     --shadow:0 2px 12px rgba(0,0,0,0.30);
-    --risk:#E48468; --risk-bg:rgba(228,132,104,0.17);
-    --pos:#72C89C;  --pos-bg:rgba(114,200,156,0.16);
-    --warn:#E8B86A; --warn-bg:rgba(232,184,106,0.16);
-    --info:#8CBAD6; --info-bg:rgba(140,186,214,0.17);
-    --era-ma:#8F8A7E; --era-tsai:#7CA8C2; --era-lai:#6EBF95; --era-cross:#B8A488;
+    --risk:#E88B6F; --risk-bg:rgba(232,139,111,0.18);
+    --pos:#76CE9F;  --pos-bg:rgba(118,206,159,0.17);
+    --warn:#ECC074; --warn-bg:rgba(236,192,116,0.17);
+    --info:#93C2DE; --info-bg:rgba(147,194,222,0.18);
+    --era-ma:#999488; --era-tsai:#7CA8C2; --era-lai:#6EBF95; --era-cross:#B8A488;
   }}
 
   *{{box-sizing:border-box;margin:0;padding:0;}}
@@ -1190,7 +1198,7 @@ def main() -> None:
   }}
   .tab-btn:hover{{color:var(--ink);}}
   .tab-btn.active{{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,0.07);}}
-  @media(max-width:420px){{.tab-btn{{font-size:11.5px;padding:7px 2px;}}}}
+  @media(max-width:420px){{.topbar{{padding:7px 0 7px;}}.top-row{{margin-bottom:6px;}}.tab-btn{{font-size:11.5px;padding:6px 2px;}}}}
 
   /* Panels & Editorial Headings */
   .panel{{display:none;padding-top:18px;animation:fadeIn 0.18s ease;}}
@@ -1231,7 +1239,7 @@ def main() -> None:
     box-shadow:var(--shadow);transition:transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
   }}
   .kpi-card:hover{{transform:translateY(-2px);border-color:var(--line-strong);background:var(--surface-2);}}
-  .kpi-top{{display:flex;align-items:center;justify-content:space-between;gap:4px;}}
+  .kpi-top{{display:flex;align-items:flex-start;justify-content:space-between;gap:4px;min-height:28px;}}
   .kpi-lbl{{font-size:11.5px;color:var(--muted);font-weight:600;line-height:1.25;}}
   .kpi-go{{font-size:10.5px;color:var(--muted);opacity:0.75;white-space:nowrap;flex-shrink:0;transition:transform 0.15s;}}
   .kpi-card:hover .kpi-go{{transform:translateX(2px);opacity:1;color:var(--ink);}}
@@ -1240,7 +1248,8 @@ def main() -> None:
   .kpi-unit{{font-family:var(--font-sans);font-size:13px;font-weight:600;color:var(--muted);margin-left:3px;}}
   .kpi-meta{{font-size:11.5px;color:var(--muted);line-height:1.35;}}
   .kpi-meta strong{{color:var(--ink);font-weight:600;}}
-  .kpi-foot{{font-family:var(--font-mono);font-size:10px;color:var(--muted);opacity:0.85;margin-top:2px;}}
+  .kpi-foot{{font-family:var(--font-mono);font-size:10px;color:var(--muted);opacity:0.9;margin-top:2px;}}
+  .nowrap{{white-space:nowrap;}}
 
   /* Epistemic Strip & Badges */
   .insight-strip{{
@@ -1261,7 +1270,11 @@ def main() -> None:
   .tone-muted{{color:var(--muted);background:var(--tint);}}
 
   /* Charts: Timeline & Proportion Bars */
+  .tl-scroll{{overflow-x:auto;-webkit-overflow-scrolling:touch;}}
   .chart-svg{{width:100%;height:auto;display:block;overflow:visible;}}
+  @media(max-width:560px){{.tl-scroll .chart-svg{{min-width:520px;}}}}
+  .mob-scroll-cue{{display:none;font-family:var(--font-mono);font-size:10.5px;color:var(--muted);margin-top:4px;text-align:right;}}
+  @media(max-width:560px){{.mob-scroll-cue{{display:block;}}}}
   .tl-bar{{cursor:pointer;transition:opacity 0.15s;}}
   .tl-bar:hover{{opacity:0.82;}}
   .tl-legend{{display:flex;flex-wrap:wrap;gap:12px;margin-top:6px;font-size:11.5px;color:var(--muted);}}
@@ -1395,6 +1408,22 @@ def main() -> None:
   .ai-trig{{display:block;font-family:var(--font-mono);font-size:11px;color:var(--warn);margin:2px 0;}}
   .ai-counter-item{{font-size:12.2px;line-height:1.55;color:var(--ink);padding:5px 0;border-bottom:1px solid var(--line);}}
   .ai-counter-item:last-of-type{{border-bottom:none;}}
+  .ed-fold{{margin-top:10px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);padding:8px 11px;}}
+  .ed-fold summary{{
+    cursor:pointer;font-size:12px;font-weight:700;color:var(--info);list-style:none;
+    display:flex;align-items:center;justify-content:space-between;gap:8px;user-select:none;
+  }}
+  .ed-fold summary::-webkit-details-marker{{display:none;}}
+  .ed-fold summary::after{{content:"展開 ▾";font-family:var(--font-mono);font-size:11px;color:var(--muted);flex-shrink:0;}}
+  .ed-fold[open] summary::after{{content:"收合 ▲";}}
+  .ed-fold-body{{margin-top:9px;}}
+  .fisher-tbl .sub-th{{display:block;font-family:var(--font-mono);font-size:10px;font-weight:500;color:var(--muted);}}
+  @media(max-width:440px){{
+    .fisher-tbl th, .fisher-tbl td{{padding:7px 3px;font-size:11px;}}
+    .fisher-tbl .mono-cell{{font-size:10px;}}
+    .fisher-tbl .mini-badge{{font-size:9.5px;padding:1px 4px;}}
+  }}
+  .era-tier-tbl th.num, .era-tier-tbl td.num{{width:16%;}}
 
   /* Structure Tab: Interactive Heatmap & Pair Bars */
   .hm-wrap{{overflow-x:auto;}}
@@ -1414,7 +1443,7 @@ def main() -> None:
     width:100%;min-width:44px;height:28px;border-radius:5px;border:none;
     font-family:var(--font-mono);font-size:12px;font-weight:700;
   }}
-  .hm-zero{{background:var(--tint);color:var(--muted);opacity:0.55;font-weight:500;}}
+  .hm-zero{{background:var(--tint);color:var(--muted);opacity:0.78;font-weight:500;}}
   .hm-lo{{background:var(--info-bg);color:var(--info);cursor:pointer;}}
   .hm-mid{{background:var(--warn-bg);color:var(--warn);cursor:pointer;}}
   .hm-hi{{background:var(--risk);color:#FFFFFF;cursor:pointer;}}
@@ -1454,11 +1483,17 @@ def main() -> None:
   }}
 
   .filter-block{{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:11px 14px;margin-bottom:12px;}}
-  .filter-row{{display:flex;align-items:center;gap:8px;margin-bottom:7px;}}
+  .filter-row{{display:flex;align-items:flex-start;gap:8px;margin-bottom:7px;}}
   .filter-row:last-child{{margin-bottom:0;}}
-  .f-label{{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;min-width:34px;}}
+  .f-label{{font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap;min-width:34px;padding-top:5px;}}
   .pill-scroll{{display:flex;gap:6px;overflow-x:auto;padding:1px 0;scrollbar-width:none;flex:1;}}
   .pill-scroll::-webkit-scrollbar{{display:none;}}
+  @media(min-width:720px){{.filter-row .pill-scroll, .net-toolbar .pill-scroll{{flex-wrap:wrap;overflow-x:visible;}}}}
+  @media(max-width:719px){{.filter-row .pill-scroll, .net-toolbar .pill-scroll{{
+    padding-right:24px;
+    -webkit-mask-image:linear-gradient(90deg, #000 86%, transparent 100%);
+    mask-image:linear-gradient(90deg, #000 86%, transparent 100%);
+  }}}}
   .pill{{
     flex-shrink:0;border:1px solid transparent;background:var(--tint);color:var(--muted);
     font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;cursor:pointer;
@@ -1477,7 +1512,8 @@ def main() -> None:
   .reset-btn{{margin-left:auto;border:none;background:transparent;color:var(--info);font-size:12px;font-weight:700;cursor:pointer;text-decoration:underline;}}
 
   .r-title{{font-size:14px;font-weight:600;line-height:1.35;}}
-  .r-meta{{font-family:var(--font-mono);font-size:11px;color:var(--muted);margin-top:3px;display:flex;flex-wrap:wrap;align-items:center;gap:5px;}}
+  .r-meta{{font-family:var(--font-mono);font-size:11px;color:var(--muted);margin-top:3px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;}}
+  .r-meta span{{white-space:nowrap;}}
   .r-tacs{{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;}}
   .micro-tag{{font-size:10.5px;background:var(--tint);color:var(--muted);padding:1px 6px;border-radius:4px;}}
   .col-st{{width:92px;white-space:nowrap;}}
@@ -1566,6 +1602,7 @@ def main() -> None:
   /* ---- Feature #2: Interactive Entity-Case Network Graph ---- */
   .net-layout{{display:grid;grid-template-columns:1fr;gap:14px;}}
   @media(min-width:860px){{.net-layout{{grid-template-columns:1.65fr 1fr;align-items:start;}}}}
+  @media(max-width:859px){{.broker-panel{{order:-1;}}}}
   .net-toolbar{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;}}
   .net-toolbar .pill-scroll{{flex:1 1 300px;min-width:0;}}
   .net-zoom{{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;}}
@@ -1576,20 +1613,23 @@ def main() -> None:
   .net-zbtn:hover{{background:var(--tint);}}
   .net-stage{{
     position:relative;background:var(--surface-2);border:1px solid var(--line);
-    border-radius:9px;overflow:hidden;touch-action:none;user-select:none;
+    border-radius:9px;overflow-x:auto;overflow-y:hidden;-webkit-overflow-scrolling:touch;user-select:none;
   }}
-  #net-svg{{width:100%;height:420px;display:block;cursor:grab;}}
+  #net-svg{{width:100%;height:450px;display:block;cursor:grab;touch-action:none;}}
   #net-svg.dragging{{cursor:grabbing;}}
-  @media(max-width:520px){{#net-svg{{height:340px;}}}}
-  .net-edge{{stroke:var(--line-strong);stroke-width:1.1;opacity:0.55;transition:opacity 0.15s, stroke 0.15s, stroke-width 0.15s;}}
+  @media(max-width:600px){{#net-svg{{min-width:560px;height:360px;}}}}
+  .net-edge{{stroke:var(--line-strong);stroke-width:1.1;opacity:0.5;transition:opacity 0.15s, stroke 0.15s, stroke-width 0.15s;}}
   .net-edge.hi{{stroke:var(--info);stroke-width:2.1;opacity:0.95;}}
   .net-edge.dim{{opacity:0.08;}}
   .net-node{{cursor:pointer;transition:opacity 0.15s;}}
-  .net-node.dim{{opacity:0.16;}}
+  .net-node.dim{{opacity:0.15;}}
   .net-node circle{{transition:stroke-width 0.14s, filter 0.14s;}}
   .net-node:hover circle, .net-node.hi circle{{filter:brightness(1.08);stroke:var(--ink);stroke-width:2px;}}
-  .net-lbl{{font-size:10.5px;font-weight:700;fill:var(--ink);pointer-events:none;paint-order:stroke;stroke:var(--surface-2);stroke-width:3px;stroke-linejoin:round;}}
-  .net-case-lbl{{font-size:9px;font-weight:600;fill:var(--muted);pointer-events:none;opacity:0;transition:opacity 0.15s;paint-order:stroke;stroke:var(--surface-2);stroke-width:2.5px;}}
+  .net-lbl-pill{{transition:opacity 0.15s;pointer-events:none;}}
+  .net-lbl-pill.dim{{opacity:0.14;}}
+  .net-lbl-bg{{fill:var(--surface);fill-opacity:0.92;stroke:var(--line);stroke-width:0.8px;}}
+  .net-lbl{{font-size:10px;font-weight:700;fill:var(--ink);pointer-events:none;}}
+  .net-case-lbl{{font-size:9px;font-weight:600;fill:var(--ink);pointer-events:none;opacity:0;transition:opacity 0.15s;paint-order:stroke;stroke:var(--surface-2);stroke-width:2.5px;}}
   .net-node.hi .net-case-lbl, .net-node:hover .net-case-lbl{{opacity:1;}}
   .net-legend{{display:flex;flex-wrap:wrap;gap:10px 14px;margin-top:8px;font-size:11.5px;color:var(--muted);}}
   .net-legend span{{display:inline-flex;align-items:center;gap:5px;}}
@@ -1599,28 +1639,33 @@ def main() -> None:
     background:var(--tint);border:1px solid var(--line);
     display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;
   }}
-  .broker-panel{{background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:12px 13px;}}
-  .broker-list{{display:flex;flex-direction:column;gap:6px;margin-top:8px;}}
+  .broker-panel{{background:var(--surface-2);border:1px solid var(--line);border-radius:9px;padding:11px 12px;}}
+  .broker-list{{display:flex;flex-direction:column;gap:5px;margin-top:7px;}}
   .broker-row{{
     width:100%;border:1px solid transparent;background:var(--surface);border-radius:7px;
-    padding:7px 9px;text-align:left;cursor:pointer;transition:all 0.13s;
+    padding:6px 9px;text-align:left;cursor:pointer;transition:all 0.13s;
   }}
   .broker-row:hover, .broker-row.active{{border-color:var(--info);background:var(--info-bg);}}
-  .broker-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12.5px;}}
+  .broker-top{{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;}}
   .broker-name{{font-weight:700;display:inline-flex;align-items:center;gap:6px;}}
-  .broker-meta{{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);}}
-  .broker-bar-track{{height:5px;background:var(--tint);border-radius:999px;overflow:hidden;margin-top:5px;}}
+  .broker-meta{{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);white-space:nowrap;}}
+  .broker-bar-track{{height:4px;background:var(--tint);border-radius:999px;overflow:hidden;margin-top:4px;}}
   .broker-bar-fill{{height:100%;border-radius:999px;}}
 
   /* ---- Feature #3: Pending Review Triage Workbench ---- */
   .triage-bar{{
     background:var(--surface);border:1px solid var(--line-strong);border-radius:10px;
-    padding:12px 14px;margin-bottom:12px;box-shadow:var(--shadow);
-    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;
+    padding:10px 14px;margin-bottom:10px;box-shadow:var(--shadow);
+    display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 10px;
   }}
-  .triage-stats{{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12.5px;font-variant-numeric:tabular-nums;}}
+  .triage-stats{{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;font-size:12.5px;font-variant-numeric:tabular-nums;}}
   .t-stat strong{{font-family:var(--font-mono);}}
   .triage-actions{{display:flex;flex-wrap:wrap;gap:6px;}}
+  @media(max-width:600px){{
+    .triage-bar{{padding:9px 11px;}}
+    .triage-stats .mono-sm{{display:none;}}
+    .tri-btn{{font-size:11px;padding:4px 8px;}}
+  }}
   .tri-btn{{
     border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);
     font-size:11.5px;font-weight:600;padding:5px 10px;border-radius:6px;cursor:pointer;transition:all 0.13s;
@@ -1711,7 +1756,7 @@ def main() -> None:
         <div class="kpi-top"><span class="kpi-lbl">主幹司法／官方案件</span><span class="kpi-go">看全部 ›</span></div>
         <div class="kpi-val">{total_cases}<span class="kpi-unit">案</span></div>
         <div class="kpi-meta">馬 <strong>{era_counts["2008-2016_馬時期"]}</strong> · 蔡 <strong>{era_counts["2016-2024_蔡時期"]}</strong> · 賴 <strong>{era_counts["2024-2026_賴時期"]}</strong> · 跨 <strong>{era_counts["跨時期"]}</strong></div>
-        <div class="kpi-foot">{total_sources} 筆查證來源 · {built_date}</div>
+        <div class="kpi-foot">{total_sources} 筆來源 · <span class="nowrap">{built_date}</span></div>
       </button>
 
       <button type="button" class="kpi-card" data-drill-tier="A1_判刑定讞">
@@ -1748,8 +1793,11 @@ def main() -> None:
           <button type="button" class="pill tl-mode-pill" data-tl-mode="start">按案發始年</button>
         </div>
       </div>
-      <div id="tl-view-disc">{timeline_disc_svg}</div>
-      <div id="tl-view-start" style="display:none;">{timeline_start_svg}</div>
+      <div class="tl-scroll">
+        <div id="tl-view-disc">{timeline_disc_svg}</div>
+        <div id="tl-view-start" style="display:none;">{timeline_start_svg}</div>
+      </div>
+      <div class="mob-scroll-cue">← 左右滑動檢視完整年份刻度 →</div>
       <div class="tl-legend">
         <span><i class="dot" style="background:var(--risk);"></i>定讞 A1 ({a1})</span>
         <span><i class="dot" style="background:var(--warn);"></i>審理中 A2 ({a2})</span>
@@ -1785,10 +1833,10 @@ def main() -> None:
         <table class="ledger" style="font-size:12.5px;">
           <thead><tr><th>口徑與來源</th><th class="num">關鍵數字</th><th class="num">截至</th></tr></thead>
           <tbody>
-            <tr class="click-row" data-drill-reset="1">
-              <td><strong>本庫逐案精選</strong><br><span class="mono-sm">公開司法案彙整</span></td>
+            <tr class="click-row" data-drill-reset="1" title="點擊開啟完整案件庫">
+              <td><strong>本庫逐案精選</strong> <span class="mono-sm" style="color:var(--info);">看全庫 ›</span><br><span class="mono-sm">公開司法案彙整</span></td>
               <td class="num mono-cell"><strong>{total_cases} 案</strong></td>
-              <td class="num mono-sm">{built_date}</td>
+              <td class="num mono-sm nowrap">{built_date}</td>
             </tr>
             <tr>
               <td>最高檢新收國安案<br><a href="https://news.ltn.com.tw/news/politics/paper/1782254" target="_blank" rel="noopener" class="mono-sm" style="color:var(--info);text-decoration:none;">自由時報引述 ↗</a></td>
@@ -1848,24 +1896,24 @@ def main() -> None:
     <div class="card">
       <div class="card-head">
         <div class="c-title">中共對台滲透與灰色地帶戰略推估（2008–2026 演化 → 2027–2028 觀測）</div>
-        <div class="c-sub">點擊下方實證指標膠囊 → 精準對應 1:1 案件清單</div>
+        <div class="c-sub">點擊實證指標膠囊 → 1:1 案件清單</div>
       </div>
 
       <div class="evo-grid" data-ep-group="fact">
         <div class="evo-stage">
-          <div class="evo-yr">PHASE 1 · 2008–2016（馬時期 n={len(ma_grp)}；另跨時期 {era_counts["跨時期"]}）</div>
+          <div class="evo-yr">PHASE 1 · 2008–2016（馬 n={len(ma_grp)}；跨時期 {era_counts["跨時期"]}）</div>
           <div class="evo-title">高階軍情單點滲透期</div>
-          <div class="evo-desc">以退役將校、軍情局與軍購人脈為核心（高門檻、長潛伏）；公開案中「社團滲透」與「介選金流」均為 0 案，另有 {era_counts["跨時期"]} 案始發於此期但延至 2016 後始定讞。</div>
+          <div class="evo-desc">以退役將校、軍情局與軍購人脈為核心（高門檻、長潛伏）；公開案中社團滲透與介選金流均為 0 案。</div>
         </div>
         <div class="evo-stage">
-          <div class="evo-yr">PHASE 2 · 2016–2024（蔡時期結案 n={era_counts["2016-2024_蔡時期"]}；2016–23 始發高峰）</div>
+          <div class="evo-yr">PHASE 2 · 2016–2024（蔡結案 n={era_counts["2016-2024_蔡時期"]}；16–23 始發高峰）</div>
           <div class="evo-title">統戰外圍與法制反制期</div>
-          <div class="evo-desc">滲透面外溢至政黨、同鄉／婦聯社團與基層招待旅遊；2019 年 6 月國安五法修法（發展組織重判 7 年以上）與 2020 年 1 月反滲透法施行後，執法工具正式擴及金流與介選。</div>
+          <div class="evo-desc">滲透外溢至政黨、同鄉／婦聯與基層旅遊；2019/06 國安五法修法（重判 7 年以上）與 2020/01 反滲透法施行後執法工具成形。</div>
         </div>
         <div class="evo-stage">
-          <div class="evo-yr">PHASE 3 · 2024–2026（賴時期司法節點 n={len(lai_cases)}｜含 {lai_pre2024_start} 案 2016–23 始發）</div>
-          <div class="evo-title">基層債務圍獵、認知前置與大選餘波揭露期</div>
-          <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於 2024–2026 進入起訴與定讞；同期新發案（{lai_post2024_start} 案）呈現現役士官兵債務吸收、投降心戰拍片、廣播網媒白手套與加密貨幣化趨勢。</div>
+          <div class="evo-yr">PHASE 3 · 2024–2026（賴節點 n={len(lai_cases)}｜{lai_pre2024_start} 案 16–23 始發）</div>
+          <div class="evo-title">基層債務圍獵、認知前置與餘波揭露期</div>
+          <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於此期偵審；同期新發 {lai_post2024_start} 案轉向現役士官兵債務吸收、投降心戰拍片與加密貨幣。</div>
         </div>
       </div>
 
@@ -1883,22 +1931,22 @@ def main() -> None:
         <div class="pillar-card" data-ep-group="infer">
           <span class="ep-tag ep-infer">◐ 推論一｜軍事降維與心戰前置</span>
           <h4>從「獵捕高階將領」轉向「基層債務圍獵＋心戰素材預錄」</h4>
-          <p>近年鎖定缺錢現役士官兵（如李慧馨案、臥龍會案、憲兵211營案），除刺探公務文書外，反覆要求著軍服持五星旗拍投降片；推估目的在累積<strong>危機期間快速瓦解軍民士氣的認知作戰彈藥</strong>，並測試基地與關鍵設施周邊內應節點。</p>
+          <p>鎖定財務吃緊現役士官兵（李慧馨案、臥龍會案、憲兵211營案），反覆要求著軍服持五星旗拍投降片；推估目的在累積<strong>危機期間瓦解軍民士氣的認知作戰素材</strong>並測試基地周邊內應節點。</p>
         </div>
         <div class="pillar-card" data-ep-group="infer">
           <span class="ep-tag ep-infer">◐ 推論二｜全社會代理人與法律邊界戰</span>
           <h4>以「正常交流」掩護基層滲透，善用民主司法高舉證門檻</h4>
-          <p>透過台商、商圈、退軍協會、政黨外圍與宮廟／里長落地招待，以低單點成本鋪設節點。法務部統計反滲透法累計起訴 127 人中僅 5 人定罪確定（<strong>3.94%</strong>，分母含大量尚在審理中之右截斷案件，非最終已結案定罪率），但配合本庫 <strong>{a3} 案無罪／不起訴確定</strong>（多因查無明確投票對價或境外指示），仍顯示灰色地帶交流具備高度舉證抗性。</p>
+          <p>透過台商、協會、政黨外圍與宮廟／里長落地招待鋪設低成本節點。法務部統計反滲透法起訴 127 人中 5 人定罪確定（3.94%，含審理中右截斷），配合本庫 <strong>{a3} 案無罪／不起訴確定</strong>，顯示灰色地帶交流具高度舉證抗性。</p>
         </div>
         <div class="pillar-card" data-ep-group="infer">
           <span class="ep-tag ep-infer">◐ 推論三｜金流斷點與反偵查迭代</span>
           <h4>現金交款 → 地下匯兌 → 虛擬貨幣／互助標會</h4>
-          <p>資金鏈從早期旅行社與現金，演化為地下匯兌大額入台（丁小琥逾 1112 萬、張孟崇 7400 萬）、加密貨幣給付（桃園士官案、馬治薇泰達幣案、海巡下士案）乃至提議以「標會」規避追查，顯示對岸資金管道持續針對台灣檢調追查進行反偵查微調。</p>
+          <p>資金鏈從現金與旅行社，演化為大額地下匯兌（丁小琥逾 1112 萬、張孟崇 7400 萬）、加密貨幣給付（桃園士官案、馬治薇泰達幣案、海巡下士案）乃至「標會」掩護，顯示資金管道持續針對檢調追查進行反偵查微調。</p>
         </div>
         <div class="pillar-card" data-ep-group="hyp">
           <span class="ep-tag ep-hyp">◇ 2027–2028 四大推估與反證界線</span>
           <h4>選舉認知戰升級・海巡與半導體外溢・微型化吸收</h4>
-          <p>① 隨 2028 大選逼近，介選可能由招待旅遊轉向「在地主播／網紅／電台白手套＋假民調＋AI 內容」；② 海巡、資通電及半導體供應鏈人才已成新目標；③ 債務／加密貨幣呈現單案金額縮小、頻率升高趨勢；④ 全庫仍有 <strong>{a2} 案審理中</strong>，須嚴守無罪推定，且不可將合法民間／宗教交流一概視為滲透。</p>
+          <p>① 隨 2028 大選逼近，介選可能轉向「在地主播／網紅／電台白手套＋假民調＋AI 內容」；② 海巡、資通電及半導體供應鏈成新目標；③ 債務／加密貨幣呈小額高頻化；④ 全庫仍有 <strong>{a2} 案審理中</strong>，須嚴守無罪推定，不可將正常民間交流一概視為滲透。</p>
         </div>
       </div>
     </div>
@@ -1907,27 +1955,27 @@ def main() -> None:
       <div class="card">
         <div class="card-head">
           <div class="c-title">量化統計與 Fisher 敏感度檢定</div>
-          <div class="c-sub">馬 vs 2016後始發（全案／剔除A3並列）</div>
+          <div class="c-sub">馬 vs 2016後始發</div>
         </div>
         <div class="insight-strip" style="margin-bottom:10px;font-size:12.5px;">
-          <span class="ep-tag ep-fact">● 中位數</span>潛伏＋審理跨距中位數 <strong>{med_lag} 年</strong>（IQR {lag_q1:.1f}–{lag_q3:.1f}）；A1 實判有期徒刑中位數 <strong>{sent_med} 年</strong>（IQR {sent_q1:.2f}–{sent_q3:.2f}，已排除緩刑與褫奪公權年數，另含 {life_cnt} 案無期）。
+          <span class="ep-tag ep-fact">● 中位數</span>潛伏＋審理跨距中位數 <strong>{med_lag} 年</strong>（IQR {lag_q1:.1f}–{lag_q3:.1f}）；A1 實判徒刑中位數 <strong>{sent_med} 年</strong>（IQR {sent_q1:.2f}–{sent_q3:.2f}，已排除緩刑，含 {life_cnt} 案無期）。
         </div>
         <div class="table-scroll">
-          <table class="ledger" style="font-size:12px;">
-            <thead><tr><th>檢定項目（點擊下鑽）</th><th class="num">全案 ({len(ma_grp)}→{len(post_grp)})</th><th class="num">剔除A3 ({len(ma_no_a3)}→{len(post_no_a3)})</th></tr></thead>
+          <table class="ledger fisher-tbl" style="font-size:12px;">
+            <thead><tr><th>檢定項目</th><th class="num">全案<span class="sub-th">{len(ma_grp)}→{len(post_grp)}</span></th><th class="num">剔除A3<span class="sub-th">{len(ma_no_a3)}→{len(post_no_a3)}</span></th></tr></thead>
             <tbody>{fisher_table_html}</tbody>
           </table>
         </div>
-        <div class="c-note">註：已排除 2015 前始發之跨時期 {era_counts["跨時期"]} 案以防汙染對照組。雙尾 Fisher 檢定屬探索性證據；<code>*反滲透法</code> 於 2020/01 施行，馬時期為結構性零（僅反映新法啟用，非行為從無到有）。剔除 A3 無罪案後，<strong>社團滲透、介選金流、情報蒐集占比變化</strong>三項仍穩健顯著（p&lt;0.05）。</div>
+        <div class="c-note">註：排除跨時期 {era_counts["跨時期"]} 案以防汙染對照組。<code>*反滲透法</code> 於 2020/01 施行，馬時期為結構性零（僅反映新法啟用）。雙尾檢定屬探索性證據。</div>
       </div>
 
       <div class="card">
         <div class="c-title" style="margin-bottom:10px;">核心分析洞察與競爭假說檢核</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是跨時期持續脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種提及：{branch_summary}）；「情報蒐集＋發展組織」共現達 <strong>{intel_org_cnt} 案</strong>，且跨時期 Fisher 檢定未下降（持續存在）。</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>滲透標的與執法工具同步外溢：</strong>馬時期 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），並啟用 <code>反滲透法</code>（{anti_inf_cnt}案）、<code>洗錢防制法</code>（{aml_cnt}案）、<code>憲法訴訟法</code>（{const_cnt}案）。</div>
-        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>2024–2026 案量上升 ≠ 單純威脅暴增：</strong>至少受三項結構因子共同驅動——① 2019 國安五法修法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選觸發集中檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存的<strong>近因偏誤（Recency Bias）</strong>。</div>
-        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理週期造成右截斷錯覺：</strong>平均跨距達 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 {lai_pre2024_start}/{len(lai_cases)} 案實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率或單一任期威脅量。</div>
-        <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決；② 宮廟／里長案最高法院對反滲透法主觀犯意舉證標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號。</div>
+        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是跨時期持續脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種：{branch_summary}）；「情報蒐集＋發展組織」共現 <strong>{intel_org_cnt} 案</strong>，跨時期未見下降。</div>
+        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具與標的同步外溢：</strong>馬時期 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），啟用 <code>反滲透法</code>（{anti_inf_cnt}）、<code>洗錢防制法</code>（{aml_cnt}）、<code>憲法訴訟法</code>（{const_cnt}）。</div>
+        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>案量上升受三項結構因子共同驅動：</strong>① 2019 國安五法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存之<strong>近因偏誤</strong>。</div>
+        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理時滯造成右截斷錯覺：</strong>平均跨距 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 {lai_pre2024_start}/{len(lai_cases)} 案實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率。</div>
+        <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決；② 宮廟／里長案最高法院對反滲透法主觀犯意標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號。</div>
       </div>
     </div>
   </section>
@@ -1964,8 +2012,9 @@ def main() -> None:
       <div class="net-layout">
         <div>
           <div class="net-stage">
-            <svg id="net-svg" viewBox="0 0 680 420" role="img" aria-label="實體與案件關係網絡圖譜"></svg>
+            <svg id="net-svg" viewBox="0 0 680 450" role="img" aria-label="實體與案件關係網絡圖譜"></svg>
           </div>
+          <div class="mob-scroll-cue">← 左右滑動平移高解析網絡圖譜 →</div>
           <div class="net-legend">
             <span><i class="net-dot" style="background:var(--risk);"></i>對岸系統</span>
             <span><i class="net-dot" style="background:var(--warn);"></i>政黨／中介／金流</span>
@@ -2017,8 +2066,8 @@ def main() -> None:
         <div class="c-sub">點擊任一數字直接下鑽</div>
       </div>
       <div class="table-scroll">
-        <table class="ledger" style="font-size:13px;">
-          <thead><tr><th>時期（小計）</th><th class="num">定讞 A1</th><th class="num">審理 A2</th><th class="num">無罪 A3</th><th class="num">官方處分／聲請 B</th></tr></thead>
+        <table class="ledger era-tier-tbl" style="font-size:13px;">
+          <thead><tr><th>時期（小計）</th><th class="num">定讞 A1</th><th class="num">審理 A2</th><th class="num">無罪 A3</th><th class="num">官方處分 B</th></tr></thead>
           <tbody>
             {era_tier_table_html}
           </tbody>
@@ -2098,7 +2147,7 @@ def main() -> None:
   <!-- TAB 5: SIGNALS & PENDING TRIAGE -->
   <section id="panel-signals" class="panel" role="tabpanel">
     <div class="insight-strip">
-      <span class="ep-tag ep-hyp">◇ 審核工作台</span>本分頁區隔<strong>「已查證爭議訊號（{total_signals}）」</strong>與<strong>「待審新訊（{total_pending}）」</strong>；系統已自動比對正式庫標示疑似重複（{pending_dup_cnt} 則）與疑似新案（{pending_new_cnt} 則），並支援<strong>一鍵複製／批次匯出 <code>cases_all_v4.csv</code> 升格列</strong>。
+      <span class="ep-tag ep-hyp">◇ 審核工作台</span>區隔<strong>已查證訊號（{total_signals}）</strong>與<strong>待審新訊（{total_pending}：疑似新案 {pending_new_cnt} · 重複 {pending_dup_cnt}）</strong>，支援 1 鍵匯出 <code>cases_all_v4.csv</code> 升格列。
     </div>
 
     <!-- Triage Workbench Toolbar (Feature #3) -->
@@ -2107,13 +2156,13 @@ def main() -> None:
         <span class="t-stat" style="color:var(--pos);">★ 擬升格 <strong id="tri-cnt-promote">0</strong></span>
         <span class="t-stat" style="color:var(--muted);">✕ 已略過 <strong id="tri-cnt-dismiss">0</strong></span>
         <span class="t-stat">未處理 <strong id="tri-cnt-todo">{total_pending}</strong></span>
-        <span class="mono-sm">（標記儲存於本機瀏覽器）</span>
+        <span class="mono-sm">（本機瀏覽器儲存）</span>
       </div>
       <div class="triage-actions">
-        <button type="button" class="tri-btn primary" id="tri-copy-batch" disabled>複製已標記案件 CSV</button>
-        <button type="button" class="tri-btn" id="tri-dl-cases" disabled>下載 cases_promote.csv</button>
-        <button type="button" class="tri-btn" id="tri-dl-sources" disabled>下載 sources_promote.csv</button>
-        <button type="button" class="tri-btn" id="tri-reset-marks">清除標記</button>
+        <button type="button" class="tri-btn primary" id="tri-copy-batch" disabled>複製案件 CSV</button>
+        <button type="button" class="tri-btn" id="tri-dl-cases" disabled>下載 cases</button>
+        <button type="button" class="tri-btn" id="tri-dl-sources" disabled>下載 sources</button>
+        <button type="button" class="tri-btn" id="tri-reset-marks">清除</button>
       </div>
     </div>
 
@@ -2156,7 +2205,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    人本互動設計檢核 v6.4：<span style="white-space:nowrap;">雙軌自動洞見（規則引擎×AI簡報）✓</span> ｜ <span style="white-space:nowrap;">案發年×揭露年雙視角 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 剔除無罪敏感度 ✓</span> ｜ <span style="white-space:nowrap;">網絡隱藏 A3 與 1:1 下鑽 ✓</span> ｜ <span style="white-space:nowrap;">桌機 1040px＋手機 375px ✓</span><br>
+    人本互動設計檢核 v6.5：<span style="white-space:nowrap;">雙軌洞見漸進揭露 ✓</span> ｜ <span style="white-space:nowrap;">網絡防重疊膠囊標籤 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 行動零裁切 ✓</span> ｜ <span style="white-space:nowrap;">深色對比與抽屜鎖捲 ✓</span> ｜ <span style="white-space:nowrap;">1:1 精準下鑽 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
@@ -2431,11 +2480,11 @@ function renderCaseTable() {{
     slice.forEach(c => {{
       const tr = document.createElement('tr');
       tr.className = 'case-row';
-      const lagTxt = c.lag !== null ? ` · 跨距 ${{c.lag}} 年` : '';
+      const lagTxt = c.lag !== null ? `<span>跨距 ${{c.lag}} 年</span>` : '';
       const tacsHtml = c.tactics.slice(0, 3).map(t => `<span class="micro-tag">${{esc(t)}}</span>`).join('');
       tr.innerHTML =
         `<td><div class="r-title">${{esc(c.title)}}</div>` +
-        `<div class="r-meta"><span>${{esc(c.era)}}</span><span>·</span><span>${{esc(c.date)}}</span><span>${{lagTxt}}</span></div>` +
+        `<div class="r-meta"><span>${{esc(c.era)}}</span><span>${{esc(c.date)}}</span>${{lagTxt}}</div>` +
         `<div class="r-tacs">${{tacsHtml}}</div></td>` +
         `<td class="col-st"><span class="pill-badge ${{c.tone}}">${{esc(c.badge)}}</span></td>` +
         `<td class="col-n num">${{c.sources.length}} 筆 ›</td>`;
@@ -2516,7 +2565,7 @@ document.querySelectorAll('[data-drill-era],[data-drill-tier],[data-drill-tactic
 }});
 
 // ---- Feature #2: Interactive Entity-Case Network Graph Engine ----
-const NET_W = 680, NET_H = 420;
+const NET_W = 680, NET_H = 450;
 const netState = {{
   cluster: 'all',
   hideA3: false,
@@ -2579,14 +2628,14 @@ function computeNetworkLayout(cluster) {{
   const rand = () => {{ seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }};
 
   // Semantic horizontal anchor bands: CCP left -> Brokers/Civic middle -> Military right
-  const roleX = {{ ccp: 115, broker: 280, civic: 375, mil: 545 }};
+  const roleX = {{ ccp: 105, broker: 265, civic: 395, mil: 565 }};
   const nodes = [];
   const nodeMap = new Map();
 
   entities.forEach((e, idx) => {{
     const ax = roleX[e.role] || 340;
-    const ay = 54 + ((idx + 0.5) / Math.max(1, entities.length)) * (NET_H - 108);
-    const r = Math.min(20, Math.max(9, 7 + Math.sqrt(e.active_degree) * 3.1));
+    const ay = 46 + ((idx + 0.5) / Math.max(1, entities.length)) * (NET_H - 96);
+    const r = Math.min(18, Math.max(8.5, 6.5 + Math.sqrt(e.active_degree) * 2.8));
     const n = {{
       id: e.id, kind: 'entity', label: e.label, role: e.role, degree: e.active_degree,
       a3_count: e.active_a3, eras: e.active_eras, drill_q: e.drill_q, case_ids: e.active_ids,
@@ -2601,20 +2650,20 @@ function computeNetworkLayout(cluster) {{
     const mx = inc.length ? inc.reduce((s, x) => s + x.x, 0) / inc.length : NET_W / 2;
     const my = inc.length ? inc.reduce((s, x) => s + x.y, 0) / inc.length : NET_H / 2;
     const ang = rand() * Math.PI * 2;
-    const dist = 36 + rand() * 34;
+    const dist = 38 + rand() * 34;
     const n = {{
       id: c.id, kind: 'case', label: c.label, title: c.title, era: c.era, year: c.year,
       tier: c.tier, badge: c.badge, tone: c.tone,
-      r: 5.5, x: Math.max(24, Math.min(NET_W - 24, mx + Math.cos(ang) * dist)),
-      y: Math.max(24, Math.min(NET_H - 24, my + Math.sin(ang) * dist)), vx: 0, vy: 0, ax: null,
+      r: 5, x: Math.max(24, Math.min(NET_W - 24, mx + Math.cos(ang) * dist)),
+      y: Math.max(24, Math.min(NET_H - 28, my + Math.sin(ang) * dist)), vx: 0, vy: 0, ax: null,
     }};
     nodes.push(n);
     nodeMap.set(n.id, n);
   }});
 
-  // Fast deterministic force relaxation (140 steps)
-  for (let step = 0; step < 140; step++) {{
-    const alpha = 0.35 * (1 - step / 150);
+  // Fast deterministic force relaxation (160 steps with entity label-zone clearance)
+  for (let step = 0; step < 160; step++) {{
+    const alpha = 0.36 * (1 - step / 170);
     // Repulsion & collision avoidance
     for (let i = 0; i < nodes.length; i++) {{
       const a = nodes[i];
@@ -2624,16 +2673,30 @@ function computeNetworkLayout(cluster) {{
         let d2 = dx * dx + dy * dy + 0.01;
         let d = Math.sqrt(d2);
         const bothEnt = a.kind === 'entity' && b.kind === 'entity';
-        const rep = bothEnt ? 3600 : (a.kind !== b.kind ? 950 : 420);
+        const rep = bothEnt ? 5200 : (a.kind !== b.kind ? 1250 : 460);
         const f = (rep / d2) * alpha;
         const ux = dx / d, uy = dy / d;
         a.vx -= ux * f; a.vy -= uy * f;
         b.vx += ux * f; b.vy += uy * f;
-        const minD = a.r + b.r + (bothEnt ? 36 : 16);
+        const minD = a.r + b.r + (bothEnt ? 52 : (a.kind !== b.kind ? 24 : 14));
         if (d < minD) {{
-          const push = (minD - d) * 0.42;
+          const push = (minD - d) * 0.45;
           a.vx -= ux * push; a.vy -= uy * push;
           b.vx += ux * push; b.vy += uy * push;
+        }}
+        // Push nodes gently out of an entity's bottom label capsule zone
+        if (a.kind === 'entity' && b.kind === 'case') {{
+          const ldx = b.x - a.x, ldy = b.y - (a.y + a.r + 12);
+          if (Math.abs(ldx) < 42 && Math.abs(ldy) < 13) {{
+            b.vy += (ldy >= 0 ? 1 : -1) * 1.4;
+            b.vx += (ldx >= 0 ? 1 : -1) * 0.8;
+          }}
+        }} else if (b.kind === 'entity' && a.kind === 'case') {{
+          const ldx = a.x - b.x, ldy = a.y - (b.y + b.r + 12);
+          if (Math.abs(ldx) < 42 && Math.abs(ldy) < 13) {{
+            a.vy += (ldy >= 0 ? 1 : -1) * 1.4;
+            a.vx += (ldx >= 0 ? 1 : -1) * 0.8;
+          }}
         }}
       }}
     }}
@@ -2643,18 +2706,21 @@ function computeNetworkLayout(cluster) {{
       if (!a || !b) return;
       const dx = b.x - a.x, dy = b.y - a.y;
       const d = Math.sqrt(dx * dx + dy * dy) || 1;
-      const targetLen = 58 + a.r * 1.4;
-      const f = (d - targetLen) * 0.055 * alpha;
+      const targetLen = 64 + a.r * 1.4;
+      const f = (d - targetLen) * 0.05 * alpha;
       const ux = dx / d, uy = dy / d;
-      a.vx += ux * f * 0.35; a.vy += uy * f * 0.35;
+      a.vx += ux * f * 0.30; a.vy += uy * f * 0.30;
       b.vx -= ux * f; b.vy -= uy * f;
     }});
-    // Gentle semantic band & center gravity
+    // Gentle semantic band & center gravity with generous label margin
     nodes.forEach(n => {{
-      if (n.ax !== null) n.vx += (n.ax - n.x) * 0.035 * alpha;
-      n.vy += (NET_H / 2 - n.y) * 0.018 * alpha;
-      n.x = Math.max(n.r + 18, Math.min(NET_W - n.r - 18, n.x + n.vx));
-      n.y = Math.max(n.r + 18, Math.min(NET_H - n.r - 18, n.y + n.vy));
+      if (n.ax !== null) n.vx += (n.ax - n.x) * 0.032 * alpha;
+      n.vy += (NET_H / 2 - n.y) * 0.015 * alpha;
+      const padX = n.kind === 'entity' ? 54 : 18;
+      const padTop = n.r + 18;
+      const padBot = n.kind === 'entity' ? n.r + 28 : 18;
+      n.x = Math.max(padX, Math.min(NET_W - padX, n.x + n.vx));
+      n.y = Math.max(padTop, Math.min(NET_H - padBot, n.y + n.vy));
       n.vx *= 0.62; n.vy *= 0.62;
     }});
   }}
@@ -2691,20 +2757,28 @@ function renderNetworkSVG() {{
     return `<line class="net-edge" data-edge="${{i}}" data-src="${{esc(ed.source)}}" data-tgt="${{esc(ed.target)}}" x1="${{a.x.toFixed(1)}}" y1="${{a.y.toFixed(1)}}" x2="${{b.x.toFixed(1)}}" y2="${{b.y.toFixed(1)}}"/>`;
   }}).join('');
 
-  // Render case nodes first, entity hubs on top for clarity
-  const ordered = [...netState.nodes.filter(n => n.kind === 'case'), ...netState.nodes.filter(n => n.kind === 'entity')];
-  const nodesHtml = ordered.map(n => {{
+  // Render case nodes first, entity hubs above them, and entity label pills in a dedicated top layer
+  const caseNodes = netState.nodes.filter(n => n.kind === 'case');
+  const entNodes = netState.nodes.filter(n => n.kind === 'entity');
+  const nodesHtml = [...caseNodes, ...entNodes].map(n => {{
     if (n.kind === 'entity') {{
       return `<g class="net-node" data-nid="${{esc(n.id)}}" transform="translate(${{n.x.toFixed(1)}},${{n.y.toFixed(1)}})">` +
-        `<circle r="${{n.r.toFixed(1)}}" fill="${{roleColor(n.role)}}" fill-opacity="0.90" stroke="var(--surface)" stroke-width="1.5"/>` +
-        `<text class="net-lbl" y="${{(n.r + 12).toFixed(1)}}" text-anchor="middle">${{esc(n.label)}}</text></g>`;
+        `<circle r="${{n.r.toFixed(1)}}" fill="${{roleColor(n.role)}}" fill-opacity="0.92" stroke="var(--surface)" stroke-width="1.5"/></g>`;
     }}
     return `<g class="net-node" data-nid="${{esc(n.id)}}" transform="translate(${{n.x.toFixed(1)}},${{n.y.toFixed(1)}})">` +
-      `<circle r="${{n.r}}" fill="${{tierColor(n.tier)}}" fill-opacity="0.82" stroke="var(--surface)" stroke-width="1.1"/>` +
+      `<circle r="${{n.r}}" fill="${{tierColor(n.tier)}}" fill-opacity="0.84" stroke="var(--surface)" stroke-width="1.1"/>` +
       `<text class="net-case-lbl" y="-8" text-anchor="middle">${{esc(n.year)}} ${{esc(n.label)}}</text></g>`;
   }}).join('');
 
-  svg.innerHTML = `<g id="net-edges-g">${{edgesHtml}}</g><g id="net-nodes-g">${{nodesHtml}}</g>`;
+  const labelsHtml = entNodes.map(n => {{
+    const pw = Math.max(44, n.label.length * 10.2 + 10);
+    const ly = n.y + n.r + 12;
+    return `<g class="net-lbl-pill" data-lid="${{esc(n.id)}}" transform="translate(${{n.x.toFixed(1)}},${{ly.toFixed(1)}})">` +
+      `<rect class="net-lbl-bg" x="${{(-pw / 2).toFixed(1)}}" y="-9.5" width="${{pw.toFixed(1)}}" height="14" rx="3.5"/>` +
+      `<text class="net-lbl" y="1" text-anchor="middle">${{esc(n.label)}}</text></g>`;
+  }}).join('');
+
+  svg.innerHTML = `<g id="net-edges-g">${{edgesHtml}}</g><g id="net-nodes-g">${{nodesHtml}}</g><g id="net-labels-g">${{labelsHtml}}</g>`;
 
   // Attach hover, click & drag handlers
   svg.querySelectorAll('.net-node').forEach(g => {{
@@ -2730,9 +2804,11 @@ function renderNetworkSVG() {{
       if (Math.hypot(pt.x - netState.dragging.startX, pt.y - netState.dragging.startY) > 3) {{
         netState.dragging.moved = true;
       }}
-      node.x = Math.max(18, Math.min(NET_W - 18, pt.x));
-      node.y = Math.max(18, Math.min(NET_H - 18, pt.y));
+      node.x = Math.max(24, Math.min(NET_W - 24, pt.x));
+      node.y = Math.max(24, Math.min(NET_H - 28, pt.y));
       g.setAttribute('transform', `translate(${{node.x.toFixed(1)}},${{node.y.toFixed(1)}})`);
+      const lp = svg.querySelector(`.net-lbl-pill[data-lid="${{nid}}"]`);
+      if (lp) lp.setAttribute('transform', `translate(${{node.x.toFixed(1)}},${{(node.y + node.r + 12).toFixed(1)}})`);
       svg.querySelectorAll(`.net-edge[data-src="${{nid}}"]`).forEach(l => {{ l.setAttribute('x1', node.x.toFixed(1)); l.setAttribute('y1', node.y.toFixed(1)); }});
       svg.querySelectorAll(`.net-edge[data-tgt="${{nid}}"]`).forEach(l => {{ l.setAttribute('x2', node.x.toFixed(1)); l.setAttribute('y2', node.y.toFixed(1)); }});
     }});
@@ -2769,6 +2845,10 @@ function applyNetSpotlight(focusId) {{
     const id = g.dataset.nid;
     g.classList.toggle('hi', Boolean(nbrs && nbrs.has(id)));
     g.classList.toggle('dim', Boolean(nbrs && !nbrs.has(id)));
+  }});
+  svg.querySelectorAll('.net-lbl-pill').forEach(lp => {{
+    const id = lp.dataset.lid;
+    lp.classList.toggle('dim', Boolean(nbrs && !nbrs.has(id)));
   }});
   svg.querySelectorAll('.net-edge').forEach(l => {{
     const hit = focusId && (l.dataset.src === focusId || l.dataset.tgt === focusId);
@@ -3195,7 +3275,8 @@ function openDrawer(id) {{
   b.className = 'pill-badge ' + c.tone;
   b.textContent = c.badge;
   document.getElementById('d-title').textContent = c.title;
-  document.getElementById('d-meta').textContent = `${{c.id}} · ${{c.era_full}} · 揭露 ${{c.date}}`;
+  document.getElementById('d-meta').innerHTML =
+    `<span>${{esc(c.id)}}</span><span>${{esc(c.era)}}</span><span>揭露 ${{esc(c.date)}}</span>`;
 
   const lagWrap = document.getElementById('d-lag-wrap');
   if (c.start_year && c.year) {{
@@ -3250,6 +3331,7 @@ function openDrawer(id) {{
 
   drawer.classList.add('open');
   backdrop.classList.add('open');
+  document.body.style.overflow = 'hidden';
   drawer.scrollTop = 0;
   history.replaceState(null, '', `#tab=${{activeTab}}&case=${{encodeURIComponent(id)}}`);
 }}
@@ -3257,6 +3339,7 @@ function openDrawer(id) {{
 function closeDrawer() {{
   drawer.classList.remove('open');
   backdrop.classList.remove('open');
+  document.body.style.overflow = '';
   currentDrawerCaseId = null;
   history.replaceState(null, '', `#tab=${{activeTab}}`);
 }}
@@ -3277,7 +3360,7 @@ document.getElementById('d-next').addEventListener('click', () => {{
 document.getElementById('d-copy').addEventListener('click', async () => {{
   const c = CASES.find(x => x.id === currentDrawerCaseId);
   if (!c) return;
-  const cite = `[${{c.id}}] ${{c.title}}（${{c.era_full}}，揭露：${{c.date}}，狀態：${{c.outcome}}${{c.docket ? '，案號：' + c.docket : ''}}）`;
+  const cite = `[${{c.id}}] ${{c.title}}（${{c.era}}，揭露：${{c.date}}，狀態：${{c.outcome}}${{c.docket ? '，案號：' + c.docket : ''}}）`;
   try {{
     await navigator.clipboard.writeText(cite);
     showToast('已複製案件引用文字');
