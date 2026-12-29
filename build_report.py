@@ -64,10 +64,15 @@ def tier_badge(tier: str) -> tuple[str, str]:
 def parse_max_years(txt: str) -> tuple[float | None, bool]:
     if "無期徒刑" in (txt or ""):
         return None, True
-    matches = re.findall(r"(\d+)\s*年(?:\s*(\d+)\s*月)?", txt or "")
-    vals = [int(y) + (int(m) / 12.0 if m else 0.0) for y, m in matches]
+    # Exclude probation (緩刑), deprivation of civil rights (褫奪公權), pension clawback periods, and calendar dates
+    cleaned = txt or ""
+    cleaned = re.sub(r"20\d{2}\s*年(?:\s*\d+\s*月)?", " ", cleaned)
+    cleaned = re.sub(r"(?:緩刑|褫奪公權|追繳|停領)\s*\d+\s*年(?:\s*\d+\s*月)?", " ", cleaned)
+    cleaned = re.sub(r"\d+\s*年半", lambda m: f"{m.group(0)[:-2]}年6月", cleaned)
+    matches = re.findall(r"(\d+)\s*年(?:\s*(\d+)\s*月)?", cleaned)
+    vals = [int(y) + (int(m) / 12.0 if m else 0.0) for y, m in matches if int(y) < 100]
     if not vals:
-        m_only = re.findall(r"(\d+)\s*月", txt or "")
+        m_only = re.findall(r"(\d+)\s*月", cleaned)
         vals.extend(int(m) / 12.0 for m in m_only)
     return (max(vals), False) if vals else (None, False)
 
@@ -127,22 +132,26 @@ def main() -> None:
     era_tac = collections.defaultdict(collections.Counter)
     pairs: collections.Counter = collections.Counter()
     year_tier = collections.defaultdict(collections.Counter)
+    start_year_tier = collections.defaultdict(collections.Counter)
     lags: list[int] = []
     missing_docket = 0
-    retired_cases = 0
+    retired_ids: list[str] = []
 
     for c in cases:
+        cid = c.get("case_id", "")
         if not (c.get("docket_no") or "").strip():
             missing_docket += 1
-        blob = c.get("case_title", "") + c.get("summary_neutral", "") + c.get("legal_statutes", "")
+        blob = c.get("case_title", "") + c.get("summary_neutral", "") + c.get("judicial_outcome", "")
         if "退役" in blob:
-            retired_cases += 1
+            retired_ids.append(cid)
         sy = (c.get("incident_start_year") or "").strip()
         dd = (c.get("disclosure_date") or "").strip()[:4]
         if sy.isdigit() and dd.isdigit():
             lags.append(max(0, int(dd) - int(sy)))
         if dd.isdigit():
             year_tier[int(dd)][c.get("evidence_tier", "")] += 1
+        if sy.isdigit():
+            start_year_tier[int(sy)][c.get("evidence_tier", "")] += 1
         ts = sorted({t.strip() for t in (c.get("tactic_tags") or "").split(";") if t.strip()})
         for t in ts:
             tactic_counts[t] += 1
@@ -151,12 +160,16 @@ def main() -> None:
             for j in range(i + 1, len(ts)):
                 pairs[(ts[i], ts[j])] += 1
 
+    retired_cases = len(retired_ids)
     avg_lag = round(sum(lags) / len(lags), 2) if lags else 0.0
     med_lag = round(statistics.median(lags), 2) if lags else 0.0
     max_lag = max(lags) if lags else 0
     lag_q1, _, lag_q3 = statistics.quantiles(lags, n=4) if len(lags) >= 4 else (0.0, 0.0, 0.0)
 
-    # Dynamic thematic & legal metrics
+    # Dynamic thematic & legal metrics (tracked by exact case_id lists so every chip drills down 1:1)
+    def match_ids(pred) -> list[str]:
+        return [c.get("case_id", "") for c in cases if pred(c)]
+
     branch_counts = {
         "陸": sum(1 for c in cases if "陸軍" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
         "空": sum(1 for c in cases if "空軍" in (c.get("case_title", "") + c.get("summary_neutral", ""))),
@@ -183,30 +196,40 @@ def main() -> None:
     tsai_soc = era_tac["2016-2024_蔡時期"]["社團滲透"]
     lai_soc = era_tac["2024-2026_賴時期"]["社團滲透"]
     cross_soc = era_tac["跨時期"]["社團滲透"]
-    lai_a2 = sum(
-        1
-        for c in cases
-        if c.get("era_period") == "2024-2026_賴時期" and c.get("evidence_tier") == "A2_起訴或審理中"
+    lai_cases = [c for c in cases if c.get("era_period") == "2024-2026_賴時期"]
+    lai_a2 = sum(1 for c in lai_cases if c.get("evidence_tier") == "A2_起訴或審理中")
+    lai_pre2024_start = sum(
+        1 for c in lai_cases if (c.get("incident_start_year") or "").isdigit() and int(c["incident_start_year"]) <= 2023
     )
-    temple_village_cnt = sum(
-        1
-        for c in cases
-        if any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("里長", "宮廟", "媽祖"))
-    )
-    underground_cnt = sum(
-        1 for c in cases if "地下匯兌" in (c.get("tactic_tags") or "") or "地下匯兌" in (c.get("summary_neutral") or "")
-    )
-    crypto_cnt = sum(1 for c in cases if "虛擬貨幣" in (c.get("summary_neutral") or ""))
-    surrender_cnt = sum(
-        1
-        for c in cases
-        if any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("投降", "投共", "心戰"))
-    )
-    debt_cnt = sum(
-        1 for c in cases if any(k in (c.get("summary_neutral") or "") for k in ("欠債", "放款", "簽賭", "缺錢", "債務"))
-    )
-    active_mil_cnt = sum(1 for c in cases if "現役" in (c.get("case_title", "") + c.get("summary_neutral", "")))
-    media_cog_cnt = sum(1 for c in cases if "媒體認知" in (c.get("tactic_tags") or ""))
+    lai_post2024_start = len(lai_cases) - lai_pre2024_start
+    start_2023_cnt = sum(start_year_tier[2023].values())
+
+    active_mil_ids = match_ids(lambda c: "現役" in (c.get("case_title", "") + c.get("summary_neutral", "") + c.get("judicial_outcome", "")))
+    debt_ids = match_ids(lambda c: any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("欠債", "放款", "簽賭", "缺錢", "債務", "財務困難")))
+    surrender_ids = match_ids(lambda c: any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("投降", "投共", "心戰")))
+    temple_village_ids = match_ids(lambda c: any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("里長", "宮廟", "媽祖")))
+    underground_ids = match_ids(lambda c: "地下匯兌" in (c.get("tactic_tags") or "") or "地下匯兌" in (c.get("summary_neutral") or ""))
+    crypto_ids = match_ids(lambda c: any(k in (c.get("case_title", "") + c.get("summary_neutral", "")) for k in ("虛擬貨幣", "泰達幣", "加密貨幣")))
+    media_cog_ids = match_ids(lambda c: "媒體認知" in (c.get("tactic_tags") or ""))
+
+    active_mil_cnt = len(active_mil_ids)
+    debt_cnt = len(debt_ids)
+    surrender_cnt = len(surrender_ids)
+    temple_village_cnt = len(temple_village_ids)
+    underground_cnt = len(underground_ids)
+    crypto_cnt = len(crypto_ids)
+    media_cog_cnt = len(media_cog_ids)
+
+    chip_groups_js = {
+        "retired": {"label": "涉退役背景", "ids": retired_ids},
+        "active_mil": {"label": "現役軍士官", "ids": active_mil_ids},
+        "debt": {"label": "債務／放款誘吸", "ids": debt_ids},
+        "surrender": {"label": "投降／心戰拍片", "ids": surrender_ids},
+        "temple_village": {"label": "宮廟／里長脈絡", "ids": temple_village_ids},
+        "underground": {"label": "地下匯兌", "ids": underground_ids},
+        "crypto": {"label": "虛擬貨幣", "ids": crypto_ids},
+        "media_cog": {"label": "媒體認知", "ids": media_cog_ids},
+    }
 
     a1 = tier_counts["A1_判刑定讞"]
     a2 = tier_counts["A2_起訴或審理中"]
@@ -216,7 +239,7 @@ def main() -> None:
     retired_pct = round(retired_cases / total_cases * 100, 1) if total_cases else 0.0
     missing_docket_pct = round(missing_docket / total_cases * 100, 1) if total_cases else 0.0
 
-    # Sentencing statistics
+    # Sentencing statistics (strictly excluding probation & deprivation years)
     a1_finite, life_cnt = [], 0
     for c in cases:
         if c.get("evidence_tier") == "A1_判刑定讞":
@@ -228,106 +251,124 @@ def main() -> None:
     sent_med = round(statistics.median(a1_finite), 2) if a1_finite else 0.0
     sent_q1, _, sent_q3 = statistics.quantiles(a1_finite, n=4) if len(a1_finite) >= 4 else (0.0, 0.0, 0.0)
 
-    # Fisher exact tests (Ma vs Tsai+Lai)
+    # Fisher exact tests (Ma vs Post-2016 Tsai+Lai): BOTH Full Sample AND Excl-A3 Sensitivity Test
     ma_grp = [c for c in cases if c.get("era_period") == "2008-2016_馬時期"]
     post_grp = [c for c in cases if c.get("era_period") in ("2016-2024_蔡時期", "2024-2026_賴時期")]
+    ma_no_a3 = [c for c in ma_grp if c.get("evidence_tier") != "A3_不起訴或無罪確定"]
+    post_no_a3 = [c for c in post_grp if c.get("evidence_tier") != "A3_不起訴或無罪確定"]
+
     fisher_rows = []
-    for lbl, fn, drill_attr in [
-        ("國安法適用", lambda c: "國家安全法" in (c.get("legal_statutes") or ""), 'data-drill-q="國家安全法"'),
-        ("社團滲透", lambda c: "社團滲透" in (c.get("tactic_tags") or ""), 'data-drill-tactic="社團滲透"'),
-        ("介選金流", lambda c: "介選金流" in (c.get("tactic_tags") or ""), 'data-drill-tactic="介選金流"'),
-        ("反滲透法適用", lambda c: "反滲透法" in (c.get("legal_statutes") or ""), 'data-drill-q="反滲透法"'),
-        ("情報蒐集", lambda c: "情報蒐集" in (c.get("tactic_tags") or ""), 'data-drill-tactic="情報蒐集"'),
-        ("發展組織", lambda c: "發展組織" in (c.get("tactic_tags") or ""), 'data-drill-tactic="發展組織"'),
-        ("退役背景", lambda c: "退役" in (c.get("case_title", "") + c.get("summary_neutral", "")), 'data-drill-q="退役"'),
+    for lbl, fn, drill_attr, extra_note in [
+        ("社團滲透", lambda c: "社團滲透" in (c.get("tactic_tags") or ""), 'data-drill-tactic="社團滲透"', ""),
+        ("介選金流", lambda c: "介選金流" in (c.get("tactic_tags") or ""), 'data-drill-tactic="介選金流"', ""),
+        ("情報蒐集", lambda c: "情報蒐集" in (c.get("tactic_tags") or ""), 'data-drill-tactic="情報蒐集"', ""),
+        ("國安法適用", lambda c: "國家安全法" in (c.get("legal_statutes") or ""), 'data-drill-q="國家安全法"', ""),
+        ("反滲透法適用*", lambda c: "反滲透法" in (c.get("legal_statutes") or ""), 'data-drill-q="反滲透法"', "2020新法結構性零"),
+        ("發展組織", lambda c: "發展組織" in (c.get("tactic_tags") or ""), 'data-drill-tactic="發展組織"', ""),
+        ("退役背景", lambda c: "退役" in (c.get("case_title", "") + c.get("summary_neutral", "") + c.get("judicial_outcome", "")), 'data-drill-group="retired"', ""),
     ]:
-        a_n = sum(1 for c in ma_grp if fn(c))
-        c_n = sum(1 for c in post_grp if fn(c))
-        p_ma = round(a_n / len(ma_grp) * 100) if ma_grp else 0
-        p_post = round(c_n / len(post_grp) * 100) if post_grp else 0
-        pv = fisher_exact_two_sided(a_n, len(ma_grp) - a_n, c_n, len(post_grp) - c_n)
-        sig_mark = "● 顯著" if pv < 0.05 else ("◐ 邊緣" if pv < 0.10 else "○ 未顯著")
-        sig_cls = "tone-risk" if pv < 0.05 else ("tone-warn" if pv < 0.10 else "tone-muted")
+        a_all = sum(1 for c in ma_grp if fn(c))
+        c_all = sum(1 for c in post_grp if fn(c))
+        p_ma_all = round(a_all / len(ma_grp) * 100) if ma_grp else 0
+        p_post_all = round(c_all / len(post_grp) * 100) if post_grp else 0
+        pv_all = fisher_exact_two_sided(a_all, len(ma_grp) - a_all, c_all, len(post_grp) - c_all)
+
+        a_ex = sum(1 for c in ma_no_a3 if fn(c))
+        c_ex = sum(1 for c in post_no_a3 if fn(c))
+        p_ma_ex = round(a_ex / len(ma_no_a3) * 100) if ma_no_a3 else 0
+        p_post_ex = round(c_ex / len(post_no_a3) * 100) if post_no_a3 else 0
+        pv_ex = fisher_exact_two_sided(a_ex, len(ma_no_a3) - a_ex, c_ex, len(post_no_a3) - c_ex)
+
+        def p_badge(pv: float, is_struct_zero: bool = False) -> str:
+            if is_struct_zero:
+                return f'{pv:.4f} <span class="pill-badge tone-info mini-badge">※新法</span>'
+            if pv < 0.05:
+                return f'{pv:.4f} <span class="pill-badge tone-risk mini-badge">●顯著</span>'
+            if pv < 0.10:
+                return f'{pv:.4f} <span class="pill-badge tone-warn mini-badge">◐邊緣</span>'
+            return f'{pv:.4f} <span class="pill-badge tone-muted mini-badge">○未顯</span>'
+
+        sub_tag = f'<br><span class="mono-sm">{extra_note}</span>' if extra_note else ""
+        is_sz = bool(extra_note)
         fisher_rows.append(
             f'<tr class="click-row" {drill_attr} title="點擊下鑽檢視相關案件">'
-            f'<td><strong>{lbl}</strong></td>'
-            f'<td class="num mono-cell">{a_n}/{len(ma_grp)} ({p_ma}%) → {c_n}/{len(post_grp)} ({p_post}%)</td>'
-            f'<td class="num mono-cell">{pv:.4f} <span class="pill-badge {sig_cls} mini-badge">{sig_mark}</span></td></tr>'
+            f'<td><strong>{lbl}</strong>{sub_tag}</td>'
+            f'<td class="num mono-cell">{p_ma_all}%→{p_post_all}%<br>{p_badge(pv_all, is_sz)}</td>'
+            f'<td class="num mono-cell">{p_ma_ex}%→{p_post_ex}%<br>{p_badge(pv_ex, is_sz)}</td></tr>'
         )
     fisher_table_html = "\n".join(fisher_rows)
 
-    # Interactive Annual Timeline SVG (2010–2026)
-    min_y = min(year_tier.keys(), default=2010)
-    max_y = max(year_tier.keys(), default=2026)
-    all_years = list(range(min_y, max_y + 1))
-    max_y_total = max((sum(year_tier[y].values()) for y in all_years), default=1)
-    tl_w, tl_h = 740, 196
-    pad_l, pad_r, pad_t, pad_b = 30, 16, 28, 30
-    plot_w = tl_w - pad_l - pad_r
-    plot_h = tl_h - pad_t - pad_b
-    slot_w = plot_w / max(1, len(all_years))
-    bar_w = max(14, min(28, slot_w * 0.64))
-
-    tl_parts = []
-    # Subtle horizontal gridlines
-    for frac in (0.5, 1.0):
-        val = max(1, round(max_y_total * frac))
-        gy = pad_t + plot_h - (val / max_y_total) * plot_h
-        tl_parts.append(
-            f'<line x1="{pad_l}" y1="{gy:.1f}" x2="{tl_w - pad_r}" y2="{gy:.1f}" stroke="var(--line)" stroke-dasharray="3 3"/>'
-            f'<text x="{pad_l - 6}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">{val}</text>'
-        )
-    tl_parts.append(f'<line x1="{pad_l}" y1="{pad_t + plot_h}" x2="{tl_w - pad_r}" y2="{pad_t + plot_h}" stroke="var(--line-strong)"/>')
-
-    # Regime boundary markers (2016 & 2024)
-    for split_y, era_lbl in [(2016, "蔡時期 →"), (2024, "賴時期 →")]:
-        if min_y < split_y <= max_y:
-            idx = split_y - min_y
-            sx = pad_l + idx * slot_w
-            tl_parts.append(
-                f'<line x1="{sx:.1f}" y1="{pad_t - 10}" x2="{sx:.1f}" y2="{pad_t + plot_h}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" opacity="0.45"/>'
-                f'<text x="{sx + 4:.1f}" y="{pad_t - 12}" font-size="10" fill="var(--muted)" font-weight="600">{era_lbl}</text>'
-            )
-    tl_parts.append(f'<text x="{pad_l + 2}" y="{pad_t - 12}" font-size="10" fill="var(--muted)" font-weight="600">馬時期</text>')
-
+    # Interactive Dual-Perspective Annual Timeline SVGs (Disclosure Year vs Incident Start Year)
     tier_stack_order = [
         ("A1_判刑定讞", "var(--risk)", "定讞"),
         ("A2_起訴或審理中", "var(--warn)", "審理"),
         ("A3_不起訴或無罪確定", "var(--pos)", "無罪"),
         ("B_官方調查報告", "var(--info)", "聲請"),
     ]
-    for i, y in enumerate(all_years):
-        cx = pad_l + i * slot_w + slot_w / 2
-        bx = cx - bar_w / 2
-        tot = sum(year_tier[y].values())
-        tip_parts = [f"{lbl} {year_tier[y][tk]}" for tk, _, lbl in tier_stack_order if year_tier[y][tk] > 0]
-        tip_txt = f"{y} 年：{tot} 案（" + "・".join(tip_parts) + "）｜點擊下鑽檢視" if tot else f"{y} 年：0 案"
-        if tot > 0:
-            tl_parts.append(f'<g class="tl-bar" data-drill-year="{y}" data-tip="{html.escape(tip_txt)}" tabindex="0" role="button" aria-label="{html.escape(tip_txt)}">')
-            # Invisible hit target for easy touch/click
-            tl_parts.append(f'<rect x="{bx - 3:.1f}" y="{pad_t}" width="{bar_w + 6:.1f}" height="{plot_h}" fill="transparent"/>')
-            cur_y = pad_t + plot_h
-            for tk, col, _ in tier_stack_order:
-                cnt = year_tier[y][tk]
-                if cnt <= 0:
-                    continue
-                seg_h = max(3.0, (cnt / max_y_total) * plot_h)
-                cur_y -= seg_h
-                tl_parts.append(f'<rect x="{bx:.1f}" y="{cur_y:.1f}" width="{bar_w:.1f}" height="{seg_h:.1f}" rx="2" fill="{col}" opacity="0.9"/>')
-            tl_parts.append(f'<text x="{cx:.1f}" y="{cur_y - 4:.1f}" text-anchor="middle" font-size="10" fill="var(--ink)" font-family="var(--font-mono)" font-weight="700">{tot}</text>')
-            tl_parts.append("</g>")
-        else:
-            tl_parts.append(f'<rect x="{bx:.1f}" y="{pad_t + plot_h - 2}" width="{bar_w:.1f}" height="2" rx="1" fill="var(--tint)"/>')
-        # Year tick label (show every 2 years or key years to prevent crowding)
-        if y in (min_y, max_y, 2012, 2014, 2016, 2018, 2020, 2022, 2024, 2025, 2026) or len(all_years) <= 12:
-            short_y = str(y) if y in (min_y, 2016, 2024, max_y) else f"'{str(y)[2:]}"
-            tl_parts.append(f'<text x="{cx:.1f}" y="{tl_h - 10}" text-anchor="middle" font-size="10" fill="var(--muted)" font-family="var(--font-mono)">{short_y}</text>')
 
-    timeline_svg = (
-        f'<svg class="chart-svg" viewBox="0 0 {tl_w} {tl_h}" role="img" aria-label="2010至2026年度案件揭露與審理進度堆疊圖">'
-        + "".join(tl_parts)
-        + "</svg>"
-    )
+    def build_timeline_svg(bucket: dict[int, collections.Counter], drill_attr_name: str, aria_lbl: str, mode_lbl: str) -> str:
+        min_y = min(bucket.keys(), default=2010)
+        max_y = max(bucket.keys(), default=2026)
+        all_years = list(range(min_y, max_y + 1))
+        max_y_total = max((sum(bucket[y].values()) for y in all_years), default=1)
+        tl_w, tl_h = 740, 196
+        pad_l, pad_r, pad_t, pad_b = 30, 16, 28, 30
+        plot_w = tl_w - pad_l - pad_r
+        plot_h = tl_h - pad_t - pad_b
+        slot_w = plot_w / max(1, len(all_years))
+        bar_w = max(11, min(28, slot_w * 0.66))
+
+        tl_parts = []
+        for frac in (0.5, 1.0):
+            val = max(1, round(max_y_total * frac))
+            gy = pad_t + plot_h - (val / max_y_total) * plot_h
+            tl_parts.append(
+                f'<line x1="{pad_l}" y1="{gy:.1f}" x2="{tl_w - pad_r}" y2="{gy:.1f}" stroke="var(--line)" stroke-dasharray="3 3"/>'
+                f'<text x="{pad_l - 6}" y="{gy + 3.5:.1f}" text-anchor="end" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">{val}</text>'
+            )
+        tl_parts.append(f'<line x1="{pad_l}" y1="{pad_t + plot_h}" x2="{tl_w - pad_r}" y2="{pad_t + plot_h}" stroke="var(--line-strong)"/>')
+
+        for split_y, era_lbl in [(2008, "馬時期 →"), (2016, "蔡時期 →"), (2024, "賴時期 →")]:
+            if min_y < split_y <= max_y:
+                idx = split_y - min_y
+                sx = pad_l + idx * slot_w
+                tl_parts.append(
+                    f'<line x1="{sx:.1f}" y1="{pad_t - 10}" x2="{sx:.1f}" y2="{pad_t + plot_h}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3" opacity="0.45"/>'
+                    f'<text x="{sx + 4:.1f}" y="{pad_t - 12}" font-size="10" fill="var(--muted)" font-weight="600">{era_lbl}</text>'
+                )
+        first_lbl = "扁時期" if min_y < 2008 else "馬時期"
+        tl_parts.append(f'<text x="{pad_l + 2}" y="{pad_t - 12}" font-size="10" fill="var(--muted)" font-weight="600">{first_lbl}</text>')
+
+        for i, y in enumerate(all_years):
+            cx = pad_l + i * slot_w + slot_w / 2
+            bx = cx - bar_w / 2
+            tot = sum(bucket[y].values())
+            tip_parts = [f"{lbl} {bucket[y][tk]}" for tk, _, lbl in tier_stack_order if bucket[y][tk] > 0]
+            tip_txt = f"{y} 年（{mode_lbl}）：{tot} 案（" + "・".join(tip_parts) + "）｜點擊下鑽檢視" if tot else f"{y} 年（{mode_lbl}）：0 案"
+            if tot > 0:
+                tl_parts.append(f'<g class="tl-bar" {drill_attr_name}="{y}" data-tip="{html.escape(tip_txt)}" tabindex="0" role="button" aria-label="{html.escape(tip_txt)}">')
+                tl_parts.append(f'<rect x="{bx - 2.5:.1f}" y="{pad_t}" width="{bar_w + 5:.1f}" height="{plot_h}" fill="transparent"/>')
+                cur_y = pad_t + plot_h
+                for tk, col, _ in tier_stack_order:
+                    cnt = bucket[y][tk]
+                    if cnt <= 0:
+                        continue
+                    seg_h = max(3.0, (cnt / max_y_total) * plot_h)
+                    cur_y -= seg_h
+                    tl_parts.append(f'<rect x="{bx:.1f}" y="{cur_y:.1f}" width="{bar_w:.1f}" height="{seg_h:.1f}" rx="2" fill="{col}" opacity="0.9"/>')
+                tl_parts.append(f'<text x="{cx:.1f}" y="{cur_y - 4:.1f}" text-anchor="middle" font-size="9.5" fill="var(--ink)" font-family="var(--font-mono)" font-weight="700">{tot}</text>')
+                tl_parts.append("</g>")
+            else:
+                tl_parts.append(f'<rect x="{bx:.1f}" y="{pad_t + plot_h - 2}" width="{bar_w:.1f}" height="2" rx="1" fill="var(--tint)"/>')
+            key_ticks = {min_y, max_y, 2004, 2008, 2012, 2016, 2020, 2023, 2024, 2026} if len(all_years) > 18 else {min_y, max_y, 2012, 2014, 2016, 2018, 2020, 2022, 2024, 2025, 2026}
+            if y in key_ticks or len(all_years) <= 12:
+                short_y = str(y) if y in (min_y, 2008, 2016, 2024, max_y) else f"'{str(y)[2:]}"
+                tl_parts.append(f'<text x="{cx:.1f}" y="{tl_h - 10}" text-anchor="middle" font-size="9.5" fill="var(--muted)" font-family="var(--font-mono)">{short_y}</text>')
+
+        return f'<svg class="chart-svg" viewBox="0 0 {tl_w} {tl_h}" role="img" aria-label="{html.escape(aria_lbl)}">{"".join(tl_parts)}</svg>'
+
+    timeline_disc_svg = build_timeline_svg(year_tier, "data-drill-year", "2010至2026年度案件揭露與審理進度堆疊圖", "揭露／定讞年")
+    timeline_start_svg = build_timeline_svg(start_year_tier, "data-drill-start-year", "2002至2026年度案件案發始年堆疊圖", "案發始年")
 
     # Interactive HTML Proportion Bars (Overview)
     def build_prop_bar(items: list[tuple[str, int, str, str]]) -> str:
@@ -592,24 +633,27 @@ def main() -> None:
 
     # Entity-Case Bipartite Network Graph Data (dynamic broker centrality & clusters)
     entity_defs = [
-        ("ENT-CCP-MIL", "中共軍情／國安部", "ccp", ["military"], "情治", ["解放軍", "國安部", "情治", "軍情", "中共情工", "情工", "武警"]),
-        ("ENT-CCP-UF", "台辦／統戰部", "ccp", ["party_org", "civic_temple"], "台辦", ["台辦", "統戰部", "國台辦", "統戰組織"]),
+        ("ENT-CCP-MIL", "中共軍情／國安部", "ccp", ["military"], "情治", ["解放軍", "國安部", "情治", "中共情工", "情工", "武警", "軍委", "中央軍事委員會", "廈門情報", "中共軍方", "遭策反", "遭對岸控制"]),
+        ("ENT-CCP-UF", "台辦／統戰部", "ccp", ["party_org", "civic_temple"], "台辦", ["台辦", "統戰部", "國台辦", "統戰組織", "和平統一大會"]),
         ("ENT-FIN-UG", "地下匯兌／虛擬幣", "broker", ["fin_media", "military"], "地下匯兌", ["地下匯兌", "虛擬貨幣", "泰達幣", "標會"]),
         ("ENT-ORG-TUP", "統促黨", "broker", ["party_org", "civic_temple", "fin_media"], "統促黨", ["統促黨", "中華統一促進黨"]),
         ("ENT-ORG-BIZ", "台商／退軍協會", "broker", ["party_org", "military"], "協會", ["台商", "退伍軍人", "商圈", "交流協會", "剪刀廠"]),
         ("ENT-ORG-NEWCOMER", "新住民／同鄉會協會", "broker", ["party_org", "civic_temple"], "新住民", ["新住民", "同鄉會", "中配", "陸配", "婦女聯合會", "兩岸活動交流"]),
         ("ENT-ORG-SMALL", "統聯／復康／台共小黨", "broker", ["party_org", "military"], "統一聯盟", ["復康聯盟黨", "屈宏義", "人民共產黨", "林德旺", "統一聯盟黨", "和平統一黨", "愛國同心會"]),
-        ("ENT-BRK-WOL", "臥龍會／債務放款網", "broker", ["military", "fin_media"], "欠債", ["臥龍會", "放款", "欠債", "簽賭", "地下錢莊", "負債"]),
+        ("ENT-BRK-WOL", "臥龍會／債務放款網", "broker", ["military", "fin_media"], "欠債", ["臥龍會", "放款", "欠債", "簽賭", "地下錢莊", "負債", "財務困難"]),
         ("ENT-BRK-DIN", "丁小琥網絡", "broker", ["military", "civic_temple"], "丁小琥", ["丁小琥", "周宇平"]),
+        ("ENT-BRK-SHA", "邵維強金廈網", "broker", ["military"], "邵維強", ["邵維強"]),
         ("ENT-BRK-ZHO", "周泓旭／星火網", "broker", ["party_org"], "周泓旭", ["周泓旭", "王炳忠"]),
         ("ENT-CIV-VIL", "基層里長網絡", "civic", ["civic_temple", "party_org"], "里長", ["里長", "村里長"]),
         ("ENT-CIV-TMP", "宮廟／媽祖系統", "civic", ["civic_temple", "military"], "宮廟", ["宮廟", "媽祖", "寺廟", "宗教", "神明"]),
+        ("ENT-POL-OFF", "政界／國會／公職", "civic", ["party_org"], "立委", ["前立委", "無黨籍立委", "立法院長", "民進黨黨工", "陸委會副主委", "陸委會特任副主委", "市議員", "議員候選人", "選立委", "外交人員", "政界人士"]),
         ("ENT-MED-COG", "媒體／網軍／假民調", "civic", ["fin_media", "party_org"], "媒體認知", ["主播", "記者", "廣播", "電台", "假民調", "媒體認知", "網軍"]),
         ("ENT-MIL-ARM", "陸軍體系", "mil", ["military"], "陸軍", ["陸軍"]),
         ("ENT-MIL-AIR", "空軍體系", "mil", ["military"], "空軍", ["空軍"]),
         ("ENT-MIL-NAV", "海軍／海巡體系", "mil", ["military"], "海軍", ["海軍", "海巡"]),
         ("ENT-MIL-MIB", "軍情局體系", "mil", ["military"], "軍情局", ["軍情局"]),
         ("ENT-MIL-MP", "憲兵／資通電軍", "mil", ["military"], "憲兵", ["憲兵", "資通電"]),
+        ("ENT-MIL-OTHER", "中科院／聯勤／跨軍種", "mil", ["military"], "軍聞社", ["中山科學研究院", "中科院", "聯勤", "軍聞社", "魯紀賢"]),
     ]
 
     net_entities = []
@@ -618,12 +662,18 @@ def main() -> None:
     era_order = {"馬時期": 1, "蔡時期": 2, "賴時期": 3, "跨時期": 4}
     for eid, label, role, clusters, drill_q, kws in entity_defs:
         matched_ids = []
+        non_a3_ids = []
+        a3_cnt = 0
         eras_hit = set()
         for c in cases:
             hay = c.get("case_title", "") + " " + c.get("summary_neutral", "") + " " + c.get("tactic_tags", "")
             if any(k in hay for k in kws):
                 cid = c.get("case_id", "")
                 matched_ids.append(cid)
+                if c.get("evidence_tier") == "A3_不起訴或無罪確定":
+                    a3_cnt += 1
+                else:
+                    non_a3_ids.append(cid)
                 eras_hit.add(short_era(c.get("era_period", "")))
                 net_edges.append({"source": eid, "target": cid})
                 connected_case_ids.add(cid)
@@ -636,8 +686,10 @@ def main() -> None:
                     "clusters": clusters,
                     "drill_q": drill_q,
                     "degree": len(matched_ids),
+                    "a3_count": a3_cnt,
                     "eras": sorted(eras_hit, key=lambda x: era_order.get(x, 9)),
                     "case_ids": matched_ids,
+                    "non_a3_ids": non_a3_ids,
                 }
             )
     net_entities.sort(key=lambda e: (-e["degree"], -len(e["eras"]), e["label"]))
@@ -1287,7 +1339,8 @@ def main() -> None:
   .net-layout{{display:grid;grid-template-columns:1fr;gap:14px;}}
   @media(min-width:860px){{.net-layout{{grid-template-columns:1.65fr 1fr;align-items:start;}}}}
   .net-toolbar{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;}}
-  .net-zoom{{display:inline-flex;align-items:center;gap:4px;}}
+  .net-toolbar .pill-scroll{{flex:1 1 300px;min-width:0;}}
+  .net-zoom{{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;}}
   .net-zbtn{{
     border:1px solid var(--line);background:var(--surface-2);color:var(--ink);
     font-family:var(--font-mono);font-size:12px;font-weight:700;padding:3px 8px;border-radius:6px;cursor:pointer;
@@ -1440,7 +1493,7 @@ def main() -> None:
         <div class="kpi-foot">A1 中位數刑度 {sent_med} 年（含 {life_cnt} 案無期）</div>
       </button>
 
-      <button type="button" class="kpi-card" data-drill-q="退役">
+      <button type="button" class="kpi-card" data-drill-group="retired">
         <div class="kpi-top"><span class="kpi-lbl">涉退役背景占比</span><span class="kpi-go">篩退役 ›</span></div>
         <div class="kpi-val">{retired_pct}%</div>
         <div class="kpi-meta"><strong>{retired_cases} 案</strong>涉退役軍官・<strong>{active_mil_cnt} 案</strong>涉現役軍士官</div>
@@ -1455,20 +1508,27 @@ def main() -> None:
       </button>
     </div>
 
-    <!-- Interactive Annual Timeline Chart -->
+    <!-- Interactive Dual-Perspective Annual Timeline Chart -->
     <div class="card">
       <div class="card-head">
-        <div class="c-title">2010–2026 年度案件揭露與審理進度時間軸</div>
-        <div class="c-sub">點擊任一年份長條 → 下鑽檢視該年案件</div>
+        <div>
+          <div class="c-title" id="tl-title">2010–2026 年度案件揭露／定讞時間軸</div>
+          <div class="c-sub">點擊任一年份長條 → 下鑽檢視該年案件</div>
+        </div>
+        <div class="pill-scroll" style="flex:0 1 auto;" role="group" aria-label="時間軸視角切換">
+          <button type="button" class="pill tl-mode-pill active" data-tl-mode="disc">按揭露／定讞年</button>
+          <button type="button" class="pill tl-mode-pill" data-tl-mode="start">按案發始年</button>
+        </div>
       </div>
-      {timeline_svg}
+      <div id="tl-view-disc">{timeline_disc_svg}</div>
+      <div id="tl-view-start" style="display:none;">{timeline_start_svg}</div>
       <div class="tl-legend">
         <span><i class="dot" style="background:var(--risk);"></i>定讞 A1 ({a1})</span>
         <span><i class="dot" style="background:var(--warn);"></i>審理中 A2 ({a2})</span>
         <span><i class="dot" style="background:var(--pos);"></i>無罪／不起訴 A3 ({a3})</span>
         <span><i class="dot" style="background:var(--info);"></i>官方聲請 B ({b_cnt})</span>
       </div>
-      <div class="c-note">視覺解讀：2024–2026 年揭露案數顯著上升，同時琥珀色（審理中 A2）占比提高，直觀呈現「近期起訴多、尚未三審定讞」的時間落差結構。</div>
+      <div class="c-note" id="tl-note">視覺解讀：賴時期共 {len(lai_cases)} 案，其中 <strong>{lai_pre2024_start} 案始發於 2016–2023 年</strong>（單 2023 大選前夕即始發 {start_2023_cnt} 案），真正 2024–2026 年始發者為 {lai_post2024_start} 案；點擊上方「按案發始年」可拆解司法揭露高峰與實際滲透始發時差。</div>
     </div>
 
     <!-- Proportion Bars + Official Baseline -->
@@ -1483,10 +1543,10 @@ def main() -> None:
           {tier_prop_html}
         </div>
         <div class="prop-group">
-          <div class="prop-lbl">時期分布（三任政府與跨時期）</div>
+          <div class="prop-lbl">時期分布（依統一口徑：始發年 × 司法節點）</div>
           {era_prop_html}
         </div>
-        <div class="c-note">註：本庫同步收錄定讞、審理中與無罪確定案件，確保正反兩端平衡對照。</div>
+        <div class="c-note">時期定義：馬時期（2015前始發且2016/05/20前結案）· 跨時期（2015前始發但2016/05/20後結案）· 蔡／賴時期（2016後始發，依2024/05/20區分最新司法節點）。</div>
       </div>
 
       <div class="card">
@@ -1524,9 +1584,9 @@ def main() -> None:
 
     <div class="card">
       <div class="c-title" style="margin-bottom:6px;">深度分析導航</div>
-      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">跨案實體關聯鏈、Fisher 檢定與中共戰略推估</div><div class="j-sub">5 條可點擊演化鏈 · 2008–2026 演化 → 2027–2028 四大觀測指標</div></div><span class="j-go">看洞見 ›</span></button>
-      <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">完整 8 手法 × 4 時期互動熱圖與共現組合</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 補齊媒體認知與黑幫外圍</div></div><span class="j-go">看結構 ›</span></button>
-      <button type="button" class="jump-btn" data-jump-tab="signals"><div><div class="j-main">查證爭議訊號與 AI 回填待審分流</div><div class="j-sub">已查證訊號 {total_signals} 則 · 自動回填待人工複核 {total_pending} 則（支援搜尋與分頁）</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="insight"><div><div class="j-main">跨案實體關聯鏈、Fisher 敏感度檢定與中共戰略推估</div><div class="j-sub">5 條可點擊演化鏈 · 全案 vs 剔除無罪檢定 · 2027–2028 四大觀測指標</div></div><span class="j-go">看洞見 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="structure"><div><div class="j-main">實體網絡圖譜（支援隱藏無罪案）與 8 手法互動熱圖</div><div class="j-sub">情報＋組織 {intel_org_cnt} 案 · 介選＋社團 {elec_org_cnt} 案 · 全庫實體關聯對照</div></div><span class="j-go">看結構 ›</span></button>
+      <button type="button" class="jump-btn" data-jump-tab="signals"><div><div class="j-main">查證爭議訊號與 AI 回填待審分流</div><div class="j-sub">已查證訊號 {total_signals} 則 · 自動回填待人工複核 {total_pending} 則（支援搜尋與 CSV 升格）</div></div><span class="j-go">看 {sig_tab_total} 則 ›</span></button>
     </div>
   </section>
 
@@ -1535,7 +1595,7 @@ def main() -> None:
     <div class="ep-filter-bar">
       <div>
         <h2 class="headline" style="font-size:clamp(19px,2.8vw,23px);margin-bottom:3px;">跨時期演化鏈、統計檢定與戰略推估</h2>
-        <div class="sub-line">每段判斷均依證據強度分層標記，避免將合理推論誤寫為法院已認定事實。</div>
+        <div class="sub-line">每段判斷均依證據強度分層標記，並並列剔除 A3 無罪案之敏感度檢定與替代假說，避免過度推論。</div>
       </div>
       <div class="pill-scroll" style="flex:0 1 auto;" role="group" aria-label="知識論證據層級篩選">
         <button type="button" class="pill ep-pill active" data-ep-filter="all">全部層級</button>
@@ -1558,35 +1618,35 @@ def main() -> None:
     <div class="card">
       <div class="card-head">
         <div class="c-title">中共對台滲透與灰色地帶戰略推估（2008–2026 演化 → 2027–2028 觀測）</div>
-        <div class="c-sub">點擊下方實證指標膠囊 → 立即檢視對應案例</div>
+        <div class="c-sub">點擊下方實證指標膠囊 → 精準對應 1:1 案件清單</div>
       </div>
 
       <div class="evo-grid" data-ep-group="fact">
         <div class="evo-stage">
-          <div class="evo-yr">PHASE 1 · 2008–2016（馬時期 n={len(ma_grp)}）</div>
+          <div class="evo-yr">PHASE 1 · 2008–2016（馬時期 n={len(ma_grp)}；另跨時期 {era_counts["跨時期"]}）</div>
           <div class="evo-title">高階軍情單點滲透期</div>
-          <div class="evo-desc">以退役將校、軍情局與軍購人脈為核心（高門檻、長潛伏）；公開案中「社團滲透」與「介選金流」均為 0 案。</div>
+          <div class="evo-desc">以退役將校、軍情局與軍購人脈為核心（高門檻、長潛伏）；公開案中「社團滲透」與「介選金流」均為 0 案，另有 {era_counts["跨時期"]} 案始發於此期但延至 2016 後始定讞。</div>
         </div>
         <div class="evo-stage">
-          <div class="evo-yr">PHASE 2 · 2016–2024（蔡時期 n={era_counts["2016-2024_蔡時期"]}）</div>
+          <div class="evo-yr">PHASE 2 · 2016–2024（蔡時期結案 n={era_counts["2016-2024_蔡時期"]}；2016–23 始發高峰）</div>
           <div class="evo-title">統戰外圍與法制反制期</div>
-          <div class="evo-desc">滲透面外溢至政黨、同鄉／婦聯社團與基層招待旅遊；2018 國安法修法與 2020 反滲透法生效後，金流與組織鏈開始曝露。</div>
+          <div class="evo-desc">滲透面外溢至政黨、同鄉／婦聯社團與基層招待旅遊；2019 年 6 月國安五法修法（發展組織重判 7 年以上）與 2020 年 1 月反滲透法施行後，執法工具正式擴及金流與介選。</div>
         </div>
         <div class="evo-stage">
-          <div class="evo-yr">PHASE 3 · 2024–2026（賴時期 n={era_counts["2024-2026_賴時期"]}）</div>
-          <div class="evo-title">基層債務圍獵與認知前置期</div>
-          <div class="evo-desc">現役基層士官兵債務吸收、投降心戰影片預錄、宮廟／里長據點與廣播網媒白手套同步浮現，金流轉向地下匯兌與虛擬貨幣。</div>
+          <div class="evo-yr">PHASE 3 · 2024–2026（賴時期司法節點 n={len(lai_cases)}｜含 {lai_pre2024_start} 案 2016–23 始發）</div>
+          <div class="evo-title">基層債務圍獵、認知前置與大選餘波揭露期</div>
+          <div class="evo-desc">2023 大選前夕發案潮（{start_2023_cnt} 案）集中於 2024–2026 進入起訴與定讞；同期新發案（{lai_post2024_start} 案）呈現現役士官兵債務吸收、投降心戰拍片、廣播網媒白手套與加密貨幣化趨勢。</div>
         </div>
       </div>
 
       <div class="strat-pills" data-ep-group="fact">
-        <button type="button" class="metric-chip" data-drill-q="現役">現役軍士官 <strong>{active_mil_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-q="放款">債務／放款誘吸 <strong>{debt_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-q="投降">投降／心戰拍片 <strong>{surrender_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-q="里長">宮廟／里長脈絡 <strong>{temple_village_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-tactic="地下匯兌">地下匯兌 <strong>{underground_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-q="虛擬貨幣">虛擬貨幣 <strong>{crypto_cnt} 案</strong> ↗</button>
-        <button type="button" class="metric-chip" data-drill-tactic="媒體認知">媒體認知 <strong>{media_cog_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="active_mil">現役軍士官 <strong>{active_mil_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="debt">債務／放款誘吸 <strong>{debt_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="surrender">投降／心戰拍片 <strong>{surrender_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="temple_village">宮廟／里長脈絡 <strong>{temple_village_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="underground">地下匯兌 <strong>{underground_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="crypto">虛擬貨幣 <strong>{crypto_cnt} 案</strong> ↗</button>
+        <button type="button" class="metric-chip" data-drill-group="media_cog">媒體認知 <strong>{media_cog_cnt} 案</strong> ↗</button>
       </div>
 
       <div class="pillar-grid">
@@ -1598,12 +1658,12 @@ def main() -> None:
         <div class="pillar-card" data-ep-group="infer">
           <span class="ep-tag ep-infer">◐ 推論二｜全社會代理人與法律邊界戰</span>
           <h4>以「正常交流」掩護基層滲透，善用民主司法高舉證門檻</h4>
-          <p>透過台商、商圈、退軍協會、政黨外圍與宮廟／里長落地招待，以極低單點成本鋪設全台節點。因境外指示跨國舉證困難，法務部統計反滲透法定罪確定率僅約 <strong>3.94%</strong>（本庫亦收錄 <strong>{a3} 案無罪／不起訴</strong>），形成刻意在灰色地帶運作的不對稱優勢。</p>
+          <p>透過台商、商圈、退軍協會、政黨外圍與宮廟／里長落地招待，以低單點成本鋪設節點。法務部統計反滲透法累計起訴 127 人中僅 5 人定罪確定（<strong>3.94%</strong>，分母含大量尚在審理中之右截斷案件，非最終已結案定罪率），但配合本庫 <strong>{a3} 案無罪／不起訴確定</strong>（多因查無明確投票對價或境外指示），仍顯示灰色地帶交流具備高度舉證抗性。</p>
         </div>
         <div class="pillar-card" data-ep-group="infer">
           <span class="ep-tag ep-infer">◐ 推論三｜金流斷點與反偵查迭代</span>
           <h4>現金交款 → 地下匯兌 → 虛擬貨幣／互助標會</h4>
-          <p>資金鏈從早期旅行社與現金，演化為地下匯兌大額入台（丁小琥逾 1112 萬、張孟崇 7400 萬）、小額加密貨幣給付（桃園士官案、盛礎纓案）乃至提議以「標會」規避追查，顯示對岸資金管道持續針對台灣檢調追查進行反偵查微調。</p>
+          <p>資金鏈從早期旅行社與現金，演化為地下匯兌大額入台（丁小琥逾 1112 萬、張孟崇 7400 萬）、加密貨幣給付（桃園士官案、馬治薇泰達幣案、海巡下士案）乃至提議以「標會」規避追查，顯示對岸資金管道持續針對台灣檢調追查進行反偵查微調。</p>
         </div>
         <div class="pillar-card" data-ep-group="hyp">
           <span class="ep-tag ep-hyp">◇ 2027–2028 四大推估與反證界線</span>
@@ -1616,27 +1676,27 @@ def main() -> None:
     <div class="grid-2">
       <div class="card">
         <div class="card-head">
-          <div class="c-title">量化統計與 Fisher 顯著性檢定</div>
-          <div class="c-sub">馬 n={len(ma_grp)} vs 蔡＋賴 n={len(post_grp)}</div>
+          <div class="c-title">量化統計與 Fisher 敏感度檢定</div>
+          <div class="c-sub">馬 vs 2016後始發（全案／剔除A3並列）</div>
         </div>
         <div class="insight-strip" style="margin-bottom:10px;font-size:12.5px;">
-          <span class="ep-tag ep-fact">● 中位數</span>潛伏＋審理跨距中位數 <strong>{med_lag} 年</strong>（IQR {lag_q1:.1f}–{lag_q3:.1f}）；A1 有限有期徒刑中位數 <strong>{sent_med} 年</strong>（IQR {sent_q1:.2f}–{sent_q3:.2f}，另含 {life_cnt} 案無期）。
+          <span class="ep-tag ep-fact">● 中位數</span>潛伏＋審理跨距中位數 <strong>{med_lag} 年</strong>（IQR {lag_q1:.1f}–{lag_q3:.1f}）；A1 實判有期徒刑中位數 <strong>{sent_med} 年</strong>（IQR {sent_q1:.2f}–{sent_q3:.2f}，已排除緩刑與褫奪公權年數，另含 {life_cnt} 案無期）。
         </div>
         <div class="table-scroll">
-          <table class="ledger" style="font-size:12.5px;">
-            <thead><tr><th>檢定項目（點擊下鑽）</th><th class="num">馬 → 蔡賴</th><th class="num">雙尾 p 值</th></tr></thead>
+          <table class="ledger" style="font-size:12px;">
+            <thead><tr><th>檢定項目（點擊下鑽）</th><th class="num">全案 ({len(ma_grp)}→{len(post_grp)})</th><th class="num">剔除A3 ({len(ma_no_a3)}→{len(post_no_a3)})</th></tr></thead>
             <tbody>{fisher_table_html}</tbody>
           </table>
         </div>
-        <div class="c-note">註：雙尾 Fisher 精確檢定屬探索性證據（非隨機抽樣母體），用於檢驗結構變化是否超越小樣本隨機波動。</div>
+        <div class="c-note">註：已排除 2015 前始發之跨時期 {era_counts["跨時期"]} 案以防汙染對照組。雙尾 Fisher 檢定屬探索性證據；<code>*反滲透法</code> 於 2020/01 施行，馬時期為結構性零（僅反映新法啟用，非行為從無到有）。剔除 A3 無罪案後，<strong>社團滲透、介選金流、情報蒐集占比變化</strong>三項仍穩健顯著（p&lt;0.05）。</div>
       </div>
 
       <div class="card">
-        <div class="c-title" style="margin-bottom:10px;">核心分析洞察（分層檢核）</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是最大單一脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種提及：{branch_summary}）；「情報蒐集＋發展組織」共現達 <strong>{intel_org_cnt} 案</strong>。</div>
-        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>執法工具擴散至金流、政黨與基層：</strong>馬時期 {ma_soc_elec} 案涉社團／介選；蔡時期 <strong>{tsai_soc} 案</strong>、賴時期 <strong>{lai_soc} 案</strong>（跨時期 <strong>{cross_soc} 案</strong>）涉社團滲透，並啟用 <code>反滲透法</code>（{anti_inf_cnt}案）、<code>洗錢防制法</code>（{aml_cnt}案）、<code>憲法訴訟法</code>（{const_cnt}案）。</div>
-        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>案件外擴 ≠ 單純滲透暴增：</strong>反映接觸面延伸至政黨、宮廟、里長與民間社團，同時也受 2018 國安法修法與 2020 反滲透法生效後<strong>執法密度提高</strong>影響。</div>
-        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理週期造成統計錯覺：</strong>平均跨距達 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，屬時間截斷偏誤，不宜誤讀為定罪率下滑。</div>
+        <div class="c-title" style="margin-bottom:10px;">核心分析洞察與競爭假說檢核</div>
+        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>軍情退役是跨時期持續脆弱點：</strong>{total_cases} 案中有 <strong>{retired_cases} 案（{retired_pct}%）</strong>明載退役背景（軍種提及：{branch_summary}）；「情報蒐集＋發展組織」共現達 <strong>{intel_org_cnt} 案</strong>，且跨時期 Fisher 檢定未下降（持續存在）。</div>
+        <div class="ins-row" data-ep-group="fact"><span class="ep-tag ep-fact">● 實證</span><strong>滲透標的與執法工具同步外溢：</strong>馬時期 {ma_soc_elec} 案涉社團／介選；2016 後始發案中社團滲透達 <strong>{tsai_soc + lai_soc} 案</strong>（跨時期另 {cross_soc} 案），並啟用 <code>反滲透法</code>（{anti_inf_cnt}案）、<code>洗錢防制法</code>（{aml_cnt}案）、<code>憲法訴訟法</code>（{const_cnt}案）。</div>
+        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 競爭假說</span><strong>2024–2026 案量上升 ≠ 單純威脅暴增：</strong>至少受三項結構因子共同驅動——① 2019 國安五法修法、2020 反滲透法與 2022 經濟間諜修法後<strong>執法密度提高</strong>；② 2024 大選觸發集中檢舉潮（單 2023 始發即 {start_2023_cnt} 案）；③ OSINT 媒體數位庫存的<strong>近因偏誤（Recency Bias）</strong>。</div>
+        <div class="ins-row" data-ep-group="infer"><span class="ep-tag ep-infer">◐ 推論</span><strong>審理週期造成右截斷錯覺：</strong>平均跨距達 <strong>{avg_lag} 年</strong>（最長 {max_lag} 年），賴時期仍有 <strong>{lai_a2} 案審理中</strong>，且 {lai_pre2024_start}/{len(lai_cases)} 案實係 2016–2023 始發，不宜逕以近期定讞比例推論定罪率或單一任期威脅量。</div>
         <div class="ins-row" data-ep-group="hyp"><span class="ep-tag ep-hyp">◇ 待驗</span><strong>三大關鍵觀測點：</strong>① 統促黨解散案憲法法庭裁決；② 宮廟／里長案最高法院對反滲透法主觀犯意舉證標準；③ 補齊 <strong>{missing_docket} 案（{missing_docket_pct}%）</strong>司法院官方字號。</div>
       </div>
     </div>
@@ -1645,7 +1705,7 @@ def main() -> None:
   <!-- TAB 3: STRUCTURE & CROSS-FILTER MATRIX -->
   <section id="panel-structure" class="panel" role="tabpanel">
     <div class="insight-strip">
-      <span class="ep-tag ep-infer">◐ 網絡×結構</span>上層<strong>關係網絡圖譜</strong>視覺化跨案關鍵中介者（Broker），下層<strong>8 手法熱圖與共現</strong>呈現統計結構；圖譜節點與熱圖色塊皆可直接點擊下鑽案件。
+      <span class="ep-tag ep-infer">◐ 網絡×結構</span>上層<strong>關係網絡圖譜</strong>視覺化跨案關鍵中介者（Broker），並支援<strong>一鍵隱藏 A3 無罪案</strong>避免將無罪指控計入滲透密度；下層<strong>8 手法熱圖與共現</strong>呈現統計結構。
     </div>
 
     <!-- Interactive Entity-Case Network Graph (Feature #2) -->
@@ -1664,6 +1724,7 @@ def main() -> None:
           <button type="button" class="pill net-cluster-pill" data-net-cluster="fin_media">金流與媒體</button>
         </div>
         <div class="net-zoom">
+          <button type="button" class="pill" id="net-hide-a3" aria-pressed="false" title="切換是否從圖譜與中介排行排除無罪／不起訴確定案件">隱藏 A3 無罪案</button>
           <button type="button" class="net-zbtn" id="net-zin" title="放大">＋</button>
           <button type="button" class="net-zbtn" id="net-zout" title="縮小">－</button>
           <button type="button" class="net-zbtn" id="net-reset" title="重設視角與選取">重設</button>
@@ -1678,21 +1739,21 @@ def main() -> None:
           <div class="net-legend">
             <span><i class="net-dot" style="background:var(--risk);"></i>對岸系統</span>
             <span><i class="net-dot" style="background:var(--warn);"></i>政黨／中介／金流</span>
-            <span><i class="net-dot" style="background:var(--info);"></i>宮廟／里長／媒體</span>
+            <span><i class="net-dot" style="background:var(--info);"></i>宮廟／里長／政媒</span>
             <span><i class="net-dot" style="background:var(--pos);"></i>國軍體系</span>
-            <span><i class="net-dot" style="background:var(--muted);width:7px;height:7px;"></i>司法案件（小圓點）</span>
+            <span><i class="net-dot" style="background:var(--muted);width:7px;height:7px;"></i>司法案件（紅定讞·黃審理·綠無罪）</span>
           </div>
           <div id="net-inspector" class="net-inspector">
-            <span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並篩選案件，點擊「小圓案件」直接開啟詳情抽屜。</span>
+            <span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並精準下鑽，點擊「小圓案件」直接開啟詳情抽屜。</span>
           </div>
         </div>
 
         <div class="broker-panel">
           <div class="card-head" style="margin-bottom:4px;">
             <div class="c-title" style="font-size:12.5px;">核心中介節點排行（Broker Centrality）</div>
-            <div class="c-sub">依跨案連接數</div>
+            <div class="c-sub" id="broker-sub">全案（含無罪對照標註）</div>
           </div>
-          <div class="mono-sm" style="margin-bottom:6px;">移入聯動高亮圖譜，點擊直接下鑽案件庫</div>
+          <div class="mono-sm" style="margin-bottom:6px;">移入聯動高亮圖譜，點擊精準下鑽完全相符之案件清單</div>
           <div id="broker-list" class="broker-list"></div>
         </div>
       </div>
@@ -1865,7 +1926,7 @@ def main() -> None:
   </section>
 
   <footer class="audit">
-    人本互動設計檢核 v6.2：<span style="white-space:nowrap;">總覽→下鑽→詳情全鏈路聯動 ✓</span> ｜ <span style="white-space:nowrap;">實體×案件互動關係網絡圖譜 ✓</span> ｜ <span style="white-space:nowrap;">8 手法完整熱圖 ✓</span> ｜ <span style="white-space:nowrap;">待審重複偵測與 CSV 升格工作台 ✓</span> ｜ <span style="white-space:nowrap;">桌機 1040px＋手機 375px 適配 ✓</span><br>
+    人本互動設計檢核 v6.3：<span style="white-space:nowrap;">案發年×揭露年雙視角 ✓</span> ｜ <span style="white-space:nowrap;">Fisher 剔除無罪敏感度檢定 ✓</span> ｜ <span style="white-space:nowrap;">網絡圖譜隱藏 A3 無罪案 ✓</span> ｜ <span style="white-space:nowrap;">指標與中介 1:1 精準下鑽 ✓</span> ｜ <span style="white-space:nowrap;">桌機 1040px＋手機 375px 適配 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · signals_all_v2 ({total_signals}) · pending ({total_pending})
   </footer>
 </main>
@@ -1905,6 +1966,7 @@ def main() -> None:
 const CASES = {safe_json_for_script(cases_js)};
 const SIGNALS = {safe_json_for_script(signals_js)};
 const GRAPH_DATA = {safe_json_for_script(graph_js)};
+const CHIP_GROUPS = {safe_json_for_script(chip_groups_js)};
 const MAX_SEQ_BY_YEAR = {safe_json_for_script(dict(max_seq_by_year))};
 const NEXT_SRC_NUM = {next_src_num};
 const BUILT_DATE = {safe_json_for_script(built_date)};
@@ -1974,6 +2036,19 @@ function switchTab(tab, updateHash = true) {{
 document.querySelectorAll('.tab-btn').forEach(b => b.addEventListener('click', () => switchTab(b.dataset.tab)));
 document.querySelectorAll('.jump-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.jumpTab)));
 
+// ---- Dual-Perspective Timeline Mode Toggle ----
+document.querySelectorAll('.tl-mode-pill').forEach(btn => btn.addEventListener('click', () => {{
+  const mode = btn.dataset.tlMode;
+  document.querySelectorAll('.tl-mode-pill').forEach(b => b.classList.toggle('active', b === btn));
+  const isStart = mode === 'start';
+  document.getElementById('tl-view-disc').style.display = isStart ? 'none' : '';
+  document.getElementById('tl-view-start').style.display = isStart ? '' : 'none';
+  document.getElementById('tl-title').textContent = isStart
+    ? '2002–2026 年度案件「案發始年」分布時間軸'
+    : '2010–2026 年度案件揭露／定讞時間軸';
+  showToast(isStart ? '已切換：按案發始年（2023 大選前夕為始發高峰）' : '已切換：按司法揭露／定讞年');
+}}));
+
 // ---- Insight Epistemic Filter ----
 document.querySelectorAll('.ep-pill').forEach(btn => btn.addEventListener('click', () => {{
   const f = btn.dataset.epFilter;
@@ -1989,6 +2064,9 @@ const caseState = {{
   tier: 'all',
   tactics: [], // supports 1 or 2 simultaneous tactics (e.g. co-occurrence drilldown!)
   year: null,
+  startYear: null,
+  ids: null,
+  idsLabel: '',
   q: '',
   sort: 'date_desc',
   page: 1,
@@ -2001,6 +2079,9 @@ function resetCaseFilters() {{
   caseState.tier = 'all';
   caseState.tactics = [];
   caseState.year = null;
+  caseState.startYear = null;
+  caseState.ids = null;
+  caseState.idsLabel = '';
   caseState.q = '';
   caseState.page = 1;
   syncCaseUI();
@@ -2012,6 +2093,9 @@ function drillToCases(opts = {{}}) {{
   caseState.tier = opts.tier || 'all';
   caseState.tactics = opts.tactics ? [...opts.tactics] : (opts.tactic ? [opts.tactic] : []);
   caseState.year = opts.year ? Number(opts.year) : null;
+  caseState.startYear = opts.startYear ? Number(opts.startYear) : null;
+  caseState.ids = Array.isArray(opts.ids) ? [...opts.ids] : null;
+  caseState.idsLabel = opts.idsLabel || '';
   caseState.q = opts.q || '';
   if (opts.sort) caseState.sort = opts.sort;
   caseState.page = 1;
@@ -2037,10 +2121,12 @@ function syncCaseUI() {{
 
   // Active filter chips bar
   const chips = [];
+  if (caseState.ids) chips.push({{k:'ids', lbl:`精準群組：${{caseState.idsLabel || '選定集合'}}（${{caseState.ids.length}}案）`}});
   if (caseState.era !== 'all') chips.push({{k:'era', lbl:`時期：${{caseState.era}}`}});
   if (caseState.tier !== 'all') chips.push({{k:'tier', lbl:`層級：${{caseState.tier.split('_')[1] || caseState.tier}}`}});
   caseState.tactics.forEach(t => chips.push({{k:'tactic:' + t, lbl:`手法：${{t}}`}}));
   if (caseState.year) chips.push({{k:'year', lbl:`揭露年份：${{caseState.year}}`}});
+  if (caseState.startYear) chips.push({{k:'startYear', lbl:`案發始年：${{caseState.startYear}}`}});
   if (caseState.q.trim()) chips.push({{k:'q', lbl:`關鍵字：「${{caseState.q.trim()}}」`}});
 
   const bar = document.getElementById('active-chips');
@@ -2051,9 +2137,11 @@ function syncCaseUI() {{
       `<button type="button" class="reset-btn" id="btn-reset-all">清除全部</button>`;
     bar.querySelectorAll('[data-remove-chip]').forEach(btn => btn.addEventListener('click', () => {{
       const k = btn.dataset.removeChip;
-      if (k === 'era') caseState.era = 'all';
+      if (k === 'ids') {{ caseState.ids = null; caseState.idsLabel = ''; }}
+      else if (k === 'era') caseState.era = 'all';
       else if (k === 'tier') caseState.tier = 'all';
       else if (k === 'year') caseState.year = null;
+      else if (k === 'startYear') caseState.startYear = null;
       else if (k === 'q') caseState.q = '';
       else if (k.startsWith('tactic:')) caseState.tactics = caseState.tactics.filter(x => x !== k.slice(7));
       caseState.page = 1;
@@ -2069,10 +2157,13 @@ function syncCaseUI() {{
 
 function getFilteredCases() {{
   const q = caseState.q.trim().toLowerCase();
+  const idSet = caseState.ids ? new Set(caseState.ids) : null;
   const list = CASES.filter(c => {{
+    if (idSet && !idSet.has(c.id)) return false;
     if (caseState.era !== 'all' && c.era !== caseState.era) return false;
     if (caseState.tier !== 'all' && c.tier !== caseState.tier) return false;
     if (caseState.year && c.year !== caseState.year) return false;
+    if (caseState.startYear && c.start_year !== caseState.startYear) return false;
     for (const t of caseState.tactics) {{
       if (!c.tactics.includes(t)) return false;
     }}
@@ -2166,8 +2257,17 @@ document.getElementById('pg-toggle-all').addEventListener('click', () => {{
 
 // Bind Cross-Filter Drilldown Triggers Across All Tabs
 document.querySelectorAll('[data-drill-reset]').forEach(el => el.addEventListener('click', () => drillToCases({{}})));
+document.querySelectorAll('[data-drill-group]').forEach(el => el.addEventListener('click', () => {{
+  const grp = CHIP_GROUPS[el.dataset.drillGroup];
+  if (grp) drillToCases({{ ids: grp.ids, idsLabel: grp.label }});
+}}));
 document.querySelectorAll('[data-drill-year]').forEach(el => {{
   const run = () => drillToCases({{year: el.dataset.drillYear}});
+  el.addEventListener('click', run);
+  el.addEventListener('keydown', e => {{ if (e.key === 'Enter' || e.key === ' ') {{ e.preventDefault(); run(); }} }});
+}});
+document.querySelectorAll('[data-drill-start-year]').forEach(el => {{
+  const run = () => drillToCases({{startYear: el.dataset.drillStartYear}});
   el.addEventListener('click', run);
   el.addEventListener('keydown', e => {{ if (e.key === 'Enter' || e.key === ' ') {{ e.preventDefault(); run(); }} }});
 }});
@@ -2175,7 +2275,7 @@ document.querySelectorAll('[data-drill-tactics]').forEach(el => el.addEventListe
   drillToCases({{tactics: el.dataset.drillTactics.split('|')}});
 }}));
 document.querySelectorAll('[data-drill-era],[data-drill-tier],[data-drill-tactic],[data-drill-q],[data-drill-sort]').forEach(el => {{
-  if (el.dataset.drillYear || el.dataset.drillTactics || el.dataset.drillReset) return;
+  if (el.dataset.drillYear || el.dataset.drillStartYear || el.dataset.drillTactics || el.dataset.drillReset || el.dataset.drillGroup) return;
   el.addEventListener('click', () => drillToCases({{
     era: el.dataset.drillEra || 'all',
     tier: el.dataset.drillTier || 'all',
@@ -2189,6 +2289,7 @@ document.querySelectorAll('[data-drill-era],[data-drill-tier],[data-drill-tactic
 const NET_W = 680, NET_H = 420;
 const netState = {{
   cluster: 'all',
+  hideA3: false,
   zoom: 1,
   lockedId: null,
   nodes: [],
@@ -2206,7 +2307,7 @@ function roleColor(role) {{
 function roleLabel(role) {{
   if (role === 'ccp') return '對岸系統';
   if (role === 'broker') return '政黨／中介／金流';
-  if (role === 'civic') return '宮廟／里長／媒體';
+  if (role === 'civic') return '宮廟／里長／政媒';
   return '國軍體系';
 }}
 function tierColor(tier) {{
@@ -2217,11 +2318,29 @@ function tierColor(tier) {{
 }}
 
 function computeNetworkLayout(cluster) {{
-  const entities = cluster === 'all'
+  const caseById = new Map(GRAPH_DATA.cases.map(c => [c.id, c]));
+  const rawEntities = cluster === 'all'
     ? GRAPH_DATA.entities
     : GRAPH_DATA.entities.filter(e => e.clusters.includes(cluster));
+
+  // Filter out A3 acquitted/non-prosecution cases when hideA3 is active, and recompute degrees accurately
+  const entities = rawEntities.map(e => {{
+    const activeIds = netState.hideA3 ? e.non_a3_ids : e.case_ids;
+    const activeEras = Array.from(new Set(activeIds.map(id => (caseById.get(id) || {{}}).era).filter(Boolean)));
+    return {{
+      ...e,
+      active_ids: activeIds,
+      active_degree: activeIds.length,
+      active_a3: netState.hideA3 ? 0 : e.a3_count,
+      active_eras: activeEras.length ? activeEras : e.eras,
+    }};
+  }}).filter(e => e.active_degree > 0).sort((a, b) => b.active_degree - a.active_degree || b.active_eras.length - a.active_eras.length);
+
   const entSet = new Set(entities.map(e => e.id));
-  const edges = GRAPH_DATA.edges.filter(ed => entSet.has(ed.source));
+  const allowedCases = new Set(
+    GRAPH_DATA.cases.filter(c => !netState.hideA3 || c.tier !== 'A3_不起訴或無罪確定').map(c => c.id)
+  );
+  const edges = GRAPH_DATA.edges.filter(ed => entSet.has(ed.source) && allowedCases.has(ed.target));
   const caseSet = new Set(edges.map(ed => ed.target));
   const cases = GRAPH_DATA.cases.filter(c => caseSet.has(c.id));
 
@@ -2237,10 +2356,10 @@ function computeNetworkLayout(cluster) {{
   entities.forEach((e, idx) => {{
     const ax = roleX[e.role] || 340;
     const ay = 54 + ((idx + 0.5) / Math.max(1, entities.length)) * (NET_H - 108);
-    const r = Math.min(20, Math.max(9, 7 + Math.sqrt(e.degree) * 3.1));
+    const r = Math.min(20, Math.max(9, 7 + Math.sqrt(e.active_degree) * 3.1));
     const n = {{
-      id: e.id, kind: 'entity', label: e.label, role: e.role, degree: e.degree,
-      eras: e.eras, drill_q: e.drill_q, case_ids: e.case_ids,
+      id: e.id, kind: 'entity', label: e.label, role: e.role, degree: e.active_degree,
+      a3_count: e.active_a3, eras: e.active_eras, drill_q: e.drill_q, case_ids: e.active_ids,
       r, x: ax + (rand() - 0.5) * 45, y: ay + (rand() - 0.5) * 30, vx: 0, vy: 0, ax,
     }};
     nodes.push(n);
@@ -2433,14 +2552,16 @@ function updateNetInspector(node) {{
   const box = document.getElementById('net-inspector');
   if (!box) return;
   if (!node) {{
-    box.innerHTML = '<span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並篩選案件，點擊「小圓案件」直接開啟詳情抽屜。</span>';
+    box.innerHTML = '<span class="mono-sm">提示：移入任一節點可聚光關聯網絡；點擊「大圓實體」鎖定並精準下鑽，點擊「小圓案件」直接開啟詳情抽屜。</span>';
     return;
   }}
+  const a3Note = node.a3_count > 0 ? `（含 ${{node.a3_count}} 無罪）` : '';
+  const suffix = netState.hideA3 ? '（不含無罪）' : '';
   box.innerHTML = `<div><strong>${{esc(node.label)}}</strong> <span class="pill-badge tone-info mini-badge">${{esc(roleLabel(node.role))}}</span> ` +
-    `<span class="mono-sm">連結 ${{node.degree}} 案 · 橫跨 ${{esc(node.eras.join('／'))}}</span></div>` +
-    `<div style="display:flex;gap:6px;"><button type="button" class="tri-btn primary" id="net-insp-drill">篩選相關案件 ›</button>` +
+    `<span class="mono-sm">連結 ${{node.degree}} 案${{a3Note}} · 橫跨 ${{esc(node.eras.join('／'))}}</span></div>` +
+    `<div style="display:flex;gap:6px;"><button type="button" class="tri-btn primary" id="net-insp-drill">篩選這 ${{node.degree}} 案 ›</button>` +
     `<button type="button" class="tri-btn" id="net-insp-clear">解除鎖定</button></div>`;
-  document.getElementById('net-insp-drill').addEventListener('click', () => drillToCases({{q: node.drill_q}}));
+  document.getElementById('net-insp-drill').addEventListener('click', () => drillToCases({{ ids: node.case_ids, idsLabel: node.label + suffix }}));
   document.getElementById('net-insp-clear').addEventListener('click', () => {{
     netState.lockedId = null; applyNetSpotlight(null); updateNetInspector(null);
   }});
@@ -2448,21 +2569,28 @@ function updateNetInspector(node) {{
 
 function renderBrokerList(entities) {{
   const box = document.getElementById('broker-list');
+  const sub = document.getElementById('broker-sub');
+  if (sub) sub.textContent = netState.hideA3 ? '僅計定讞／審理／官方處分（已隱藏 A3）' : '全案（含無罪對照標註）';
   if (!box) return;
   const top = entities.slice(0, 10);
-  const maxD = Math.max(1, ...top.map(e => e.degree));
+  const entMap = new Map(top.map(e => [e.id, e]));
+  const maxD = Math.max(1, ...top.map(e => e.active_degree));
   box.innerHTML = top.map(e => {{
-    const pct = Math.max(10, Math.round((e.degree / maxD) * 100));
-    return `<button type="button" class="broker-row" data-bid="${{esc(e.id)}}" data-dq="${{esc(e.drill_q)}}">` +
+    const pct = Math.max(10, Math.round((e.active_degree / maxD) * 100));
+    const a3Tag = e.active_a3 > 0 ? `<span style="color:var(--pos);">含${{e.active_a3}}無罪</span> · ` : '';
+    return `<button type="button" class="broker-row" data-bid="${{esc(e.id)}}">` +
       `<div class="broker-top"><span class="broker-name"><i class="net-dot" style="background:${{roleColor(e.role)}};"></i>${{esc(e.label)}}</span>` +
-      `<span class="broker-meta">${{e.degree}} 案 · ${{esc(e.eras.map(x => x.slice(0,1)).join('/'))}}</span></div>` +
+      `<span class="broker-meta">${{e.active_degree}} 案 · ${{a3Tag}}${{esc(e.active_eras.map(x => x.slice(0,1)).join('/'))}}</span></div>` +
       `<div class="broker-bar-track"><div class="broker-bar-fill" style="width:${{pct}}%;background:${{roleColor(e.role)}};"></div></div>` +
       `</button>`;
   }}).join('');
   box.querySelectorAll('.broker-row').forEach(btn => {{
+    const ent = entMap.get(btn.dataset.bid);
     btn.addEventListener('mouseenter', () => {{ if (!netState.lockedId) applyNetSpotlight(btn.dataset.bid); }});
     btn.addEventListener('mouseleave', () => {{ if (!netState.lockedId) applyNetSpotlight(null); }});
-    btn.addEventListener('click', () => drillToCases({{q: btn.dataset.dq}}));
+    btn.addEventListener('click', () => {{
+      if (ent) drillToCases({{ ids: ent.active_ids, idsLabel: ent.label + (netState.hideA3 ? '（不含無罪）' : '') }});
+    }});
   }});
 }}
 
@@ -2472,6 +2600,13 @@ document.querySelectorAll('.net-cluster-pill').forEach(btn => btn.addEventListen
   document.querySelectorAll('.net-cluster-pill').forEach(b => b.classList.toggle('active', b === btn));
   computeNetworkLayout(netState.cluster);
 }}));
+document.getElementById('net-hide-a3').addEventListener('click', e => {{
+  netState.hideA3 = !netState.hideA3;
+  e.currentTarget.classList.toggle('active', netState.hideA3);
+  e.currentTarget.setAttribute('aria-pressed', netState.hideA3 ? 'true' : 'false');
+  computeNetworkLayout(netState.cluster);
+  showToast(netState.hideA3 ? '已從網絡圖譜與中介排行隱藏 A3 無罪案' : '已恢復顯示全部案件（含 A3 無罪對照）');
+}});
 document.getElementById('net-zin').addEventListener('click', () => {{
   netState.zoom = Math.min(2.2, +(netState.zoom + 0.25).toFixed(2));
   renderNetworkSVG();
