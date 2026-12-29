@@ -1,0 +1,57 @@
+name: ＋ 推薦遺漏案件／歷史前導訊號／人際金流鏈
+description: 推薦本庫尚未收錄的 2000–2026 台灣國安滲透司法案、統戰前導訊號或實證人際金流關係
+title: "[補案] "
+labels: ["new-case", "enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感謝你協助壯大《溯線 Traceline TW》！
+        請提供具備公開司法或主流媒體佐證之資訊，我們將依無罪推定與證據分層原則（A1/A2/A3/B 或前導訊號）審核入庫。
+  - type: dropdown
+    id: item_type
+    attributes:
+      label: 推薦項目類型
+      options:
+        - 司法案件（已起訴、審理中、定讞或無罪確定）
+        - 政府處分／官方調查報告（B 級）
+        - 歷史前導統戰或法制轉折訊號（宮廟、里長、社團、軍情、科技海纜等）
+        - 實證人際／指揮／金流關係鏈（連結既有案件實體）
+    validations:
+      required: true
+  - type: input
+    id: title_hint
+    attributes:
+      label: 案件名稱或事件標題
+      placeholder: 例如：○○○涉國家安全法／反滲透法發展組織案
+    validations:
+      required: true
+  - type: input
+    id: timeline
+    attributes:
+      label: 始發年份與揭露／判決日期（若知悉）
+      placeholder: 例如：始發約 2019 年；2025-11-20 起訴／判決定讞
+    validations:
+      required: false
+  - type: input
+    id: docket
+    attributes:
+      label: 司法院裁判字號（選填，若有公開字號極有助益）
+      placeholder: 例如：臺灣高等法院 114 年度國上訴字第 XX 號
+    validations:
+      required: false
+  - type: textarea
+    id: summary
+    attributes:
+      label: 案情重點、涉及領域與法條（客觀中性描述）
+      placeholder: 簡述涉及領域（軍情／府院／宮廟里長／政黨媒體／科技海纜）、目前審級與核心手法或金流管道。
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: 一手公開來源連結（必填）
+      description: 優先接受司法院裁判書系統、法院／檢調新聞稿或主流媒體報導連結。
+      placeholder: https://...
+    validations:
+      required: true

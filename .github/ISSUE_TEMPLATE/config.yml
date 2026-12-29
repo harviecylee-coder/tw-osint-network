@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 🌐 開啟《溯線 Traceline TW》線上互動看板
+    url: https://harviecylee-coder.github.io/tw-osint-network/
+    about: 瀏覽最新 v9.2 互動圖譜、95 案司法檔案、59 條人際金流鏈與 AI 雙軌簡報
+  - name: 📖 閱讀共編指南 CONTRIBUTING.md
+    url: https://github.com/harviecylee-coder/tw-osint-network/blob/main/CONTRIBUTING.md
+    about: 查看資料欄位規格、無罪推定紅線與 Pull Request 自我檢查方式

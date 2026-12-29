@@ -1365,9 +1365,13 @@ def main() -> None:
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="TW-OSINT 2000–2026 台灣國安與滲透司法案件整合式情報分析看板，區分實證、推論與待驗，提供跨時期互動視覺化與多維案件檢索。">
-<title>TW-OSINT 2000–2026 系統化情報模型看板 v9.2 雙軌推理一體化版</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8 22V10h4.5l3.5 6.8L19.5 10H24v12h-2.8v-7.6L17.4 22h-2.8l-3.8-7.6V22H8z' fill='%23F5F2EB'/%3E%3Ccircle cx='24.5' cy='8.5' r='3' fill='%239E3A20'/%3E%3C/svg%3E">
+<meta name="description" content="《溯線 Traceline TW》27 年滲透全貌：從軍情洩密，擴散至政黨基層、半導體與海纜（2000–2026）。個人發起、非黨派、可稽核的台灣國安司法與開源情報共編圖譜。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="溯線 Traceline TW｜27 年滲透全貌：從軍情洩密，擴散至政黨基層、半導體與海纜">
+<meta property="og:description" content="個人發起、開放共編的台灣 2000–2026 境外滲透公開實證資料庫：涵蓋司法判決字號、人際金流關係鏈、前導訊號時差模型與 AI 雙軌推理。">
+<meta property="og:url" content="https://harviecylee-coder.github.io/tw-osint-network/">
+<title>溯線 Traceline TW｜27 年滲透全貌：從軍情洩密，擴散至政黨基層、半導體與海纜</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231B1A18'/%3E%3Cpath d='M8.5 22.5 L15.5 14 L23.5 9.5' stroke='%239E3A20' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3Ccircle cx='8.5' cy='22.5' r='3' fill='%23F5F2EB'/%3E%3Ccircle cx='15.5' cy='14' r='2.6' fill='%23F5F2EB'/%3E%3Ccircle cx='23.5' cy='9.5' r='3.2' fill='%239E3A20'/%3E%3C/svg%3E">
 <style>
   :root,[data-theme="ivory"]{{
     --bg:#F5F2EB;
@@ -2248,15 +2252,80 @@ def main() -> None:
   #panel-signals[data-sig-mode="verified"] .sig-triage-only{{display:none !important;}}
   #panel-signals[data-sig-mode="pending"] .sig-verified-only{{display:none !important;}}
 
-  .audit{{margin-top:20px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
+  /* 《溯線 Traceline TW》 Brand Lockup & Open-Source Contributor Invitation Card */
+  .brand-mark{{
+    display:inline-flex;align-items:center;gap:6px;
+    font-family:var(--font-serif);font-size:18px;font-weight:800;letter-spacing:0.04em;color:var(--ink);
+  }}
+  .brand-dot{{width:7px;height:7px;border-radius:50%;background:var(--risk);display:inline-block;flex-shrink:0;}}
+  .brand-en{{font-family:var(--font-mono);font-size:11px;font-weight:700;letter-spacing:0.05em;color:var(--info);text-transform:uppercase;}}
+  .brand-meta{{font-family:var(--font-mono);font-size:10.5px;color:var(--muted);}}
+  @media(max-width:560px){{.brand-meta{{display:none;}}}}
+  .top-collab-link{{
+    display:inline-flex;align-items:center;gap:4px;text-decoration:none;
+    font-size:11.5px;font-weight:700;color:var(--info);
+    background:var(--info-bg);border:1px solid color-mix(in srgb, var(--info) 24%, transparent);
+    padding:3px 9px;border-radius:999px;white-space:nowrap;transition:all 0.15s;
+  }}
+  .top-collab-link:hover{{background:var(--info);color:#fff;}}
+  @media(max-width:420px){{.top-collab-link .top-collab-ext{{display:none;}}}}
+
+  .hero-eyebrow{{
+    display:inline-flex;align-items:center;gap:6px;margin-bottom:6px;
+    font-family:var(--font-mono);font-size:11px;font-weight:700;letter-spacing:0.04em;
+    color:var(--info);text-transform:uppercase;
+  }}
+  .hero-eyebrow::before{{content:"";width:18px;height:2px;background:var(--risk);border-radius:2px;}}
+
+  .collab-card{{
+    margin-top:24px;padding:18px 20px;border-radius:12px;
+    background:var(--surface);border:1px solid var(--line-strong);box-shadow:var(--shadow);
+  }}
+  .collab-top{{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;}}
+  .collab-badge{{
+    display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:999px;
+    font-size:11px;font-weight:700;background:var(--pos-bg);color:var(--pos);
+  }}
+  .collab-title{{
+    font-family:var(--font-serif);font-size:clamp(16px,2.2vw,18.5px);font-weight:800;
+    color:var(--ink);line-height:1.38;margin-bottom:6px;
+  }}
+  .collab-desc{{font-size:13px;color:var(--muted);line-height:1.65;margin-bottom:13px;}}
+  .collab-roles{{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:14px;}}
+  @media(max-width:860px){{.collab-roles{{grid-template-columns:repeat(2,1fr);}}}}
+  @media(max-width:480px){{.collab-roles{{grid-template-columns:1fr;}}}}
+  .collab-role{{
+    padding:10px 11px;border-radius:8px;background:var(--surface-2);border:1px solid var(--line);
+    font-size:12px;line-height:1.5;color:var(--muted);
+  }}
+  .collab-role strong{{display:block;font-size:12.5px;color:var(--ink);margin-bottom:3px;}}
+  .collab-actions{{display:flex;flex-wrap:wrap;align-items:center;gap:8px;}}
+  .collab-btn{{
+    display:inline-flex;align-items:center;gap:5px;text-decoration:none;
+    font-size:12.5px;font-weight:700;padding:7px 13px;border-radius:8px;
+    border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);
+    transition:all 0.15s;white-space:nowrap;
+  }}
+  .collab-btn:hover{{border-color:var(--info);color:var(--info);background:var(--surface);}}
+  .collab-btn.is-primary{{background:var(--ink);color:var(--bg);border-color:var(--ink);}}
+  .collab-btn.is-primary:hover{{opacity:0.9;color:var(--bg);}}
+  .collab-btn.is-secondary{{background:var(--info-bg);color:var(--info);border-color:color-mix(in srgb, var(--info) 30%, transparent);}}
+  .collab-btn.is-secondary:hover{{background:var(--info);color:#fff;}}
+
+  .audit{{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;color:var(--muted);text-align:center;line-height:1.65;}}
 </style>
 </head>
 <body>
 <div class="topbar">
   <div class="shell">
     <div class="top-row">
-      <div class="app-title"><strong>TW-OSINT 2000–2026</strong><span>v9.2 雙軌推理一體化 · {built_ts}</span></div>
+      <div class="app-title">
+        <strong class="brand-mark"><span class="brand-dot" aria-hidden="true"></span>溯線</strong>
+        <span class="brand-en">Traceline TW</span>
+        <span class="brand-meta">2000–2026 公開實證共編 · v9.2</span>
+      </div>
       <div class="top-actions">
+        <a class="top-collab-link" href="#open-collab" title="個人發起・歡迎勘誤與共創">✎ 勘誤<span class="top-collab-ext">／共編</span></a>
         <span class="kbd-hint">/ 搜尋 · ←→ 切案 · Esc 關閉</span>
         <div class="theme-dots" role="group" aria-label="閱讀主題切換">
           <button type="button" class="t-btn active" data-theme-set="ivory">象</button>
@@ -2279,6 +2348,7 @@ def main() -> None:
   <!-- TAB 1: OVERVIEW (v9.2 Unified 3-Tier Editorial Rhythm) -->
   <section id="panel-overview" class="panel active" role="tabpanel">
     <div class="hero-head">
+      <div class="hero-eyebrow">溯線 Traceline TW · 台灣 2000–2026 境外滲透公開實證共編圖譜</div>
       <h1 class="headline">27 年滲透全貌：從軍情洩密，擴散至政黨基層、半導體與海纜</h1>
       <div class="sub-line">已核實 <strong>{total_cases} 案</strong>（{total_sources} 筆來源）與 {total_signals} 則前導訊號橫跨四任政府（2000–2026）；平均發案至揭露跨距 <strong>{avg_lag} 年</strong>，賴時期仍有 <strong>{lai_a2} 案審理中</strong>（全庫 {a2} 案，解讀須防右截斷）。</div>
     </div>
@@ -3052,8 +3122,29 @@ def main() -> None:
     </div>
   </section>
 
+  <section class="collab-card" id="open-collab" aria-label="個人發起・歡迎勘誤與共創">
+    <div class="collab-top">
+      <span class="collab-badge">● 個人發起 · 無政黨／機構資助 · 開放檢驗與共編</span>
+      <span class="mono-sm">GitHub: harviecylee-coder/tw-osint-network</span>
+    </div>
+    <h2 class="collab-title">拋磚引玉：《溯線》是一份由個人興趣發起的開源實證草圖，歡迎更厲害的你一起勘誤與壯大</h2>
+    <p class="collab-desc">本站出於個人對公共議題與資料視覺化的好奇建立，所有案件、判決字號與人際金流關係鏈皆取自公開司法與媒體資料，嚴守無罪推定與非黨派中立原則。個人力量能查核的邊界有限，如果你發現審級變動、字號遺漏、事實誤植，或有更好的統計、法學與視覺設計想法，誠摯歡迎直接來「打臉」、提報勘誤或發起 PR 一起接力！</p>
+    <div class="collab-roles">
+      <div class="collab-role"><strong>⚖ 法學與司法實務</strong>補齊剩餘 {missing_docket} 案公開字號、校對審級變動與《國安法／反滲透法》法理邊界</div>
+      <div class="collab-role"><strong>📊 統計與資料科學</strong>強化潛伏期存活分析、網絡中心性量化與抽樣／右截斷偏誤校正模型</div>
+      <div class="collab-role"><strong>📰 記者與地方研究</strong>補充案件原文細節、宮廟／里長／社團前導統戰訊號與歷史脈絡</div>
+      <div class="collab-role"><strong>💻 開源工程與設計</strong>升級每日爬蟲與回溯管線、強化 AI 雙軌推理防幻覺與互動閱讀體驗</div>
+    </div>
+    <div class="collab-actions">
+      <a class="collab-btn is-primary" href="https://github.com/harviecylee-coder/tw-osint-network/issues/new?template=correction.yml" target="_blank" rel="noopener noreferrer">✎ 提報勘誤／補字號（30 秒表單）↗</a>
+      <a class="collab-btn is-secondary" href="https://github.com/harviecylee-coder/tw-osint-network/issues/new?template=new_case.yml" target="_blank" rel="noopener noreferrer">＋ 推薦遺漏案件／前導訊號 ↗</a>
+      <a class="collab-btn" href="https://github.com/harviecylee-coder/tw-osint-network/tree/main/data" target="_blank" rel="noopener noreferrer">📂 下載原始 CSV 資料 ↗</a>
+      <a class="collab-btn" href="https://github.com/harviecylee-coder/tw-osint-network/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener noreferrer">📖 共編指南 CONTRIBUTING ↗</a>
+    </div>
+  </section>
+
   <footer class="audit">
-    深度稽核與雙軌推理一體化檢核 v9.2（2000–2026 台灣司法公開情報網絡）：<span style="white-space:nowrap;">全量來源 0 死鏈 ✓</span> ｜ <span style="white-space:nowrap;">官方字號 {docket_cnt}/{total_cases} 案 ✓</span> ｜ <span style="white-space:nowrap;">一手司法來源 {official_src_cnt} 筆 ✓</span> ｜ <span style="white-space:nowrap;">人際金流鏈 {total_seed_edges} 條 ✓</span> ｜ <span style="white-space:nowrap;">雙軌指紋全庫連動 ✓</span><br>
+    <strong>溯線 Traceline TW</strong>（原 TW-OSINT 2000–2026）深度稽核與雙軌推理一體化檢核 v9.2：<span style="white-space:nowrap;">全量來源 0 死鏈 ✓</span> ｜ <span style="white-space:nowrap;">官方字號 {docket_cnt}/{total_cases} 案 ✓</span> ｜ <span style="white-space:nowrap;">一手司法來源 {official_src_cnt} 筆 ✓</span> ｜ <span style="white-space:nowrap;">人際金流鏈 {total_seed_edges} 條 ✓</span> ｜ <span style="white-space:nowrap;">雙軌指紋全庫連動 ✓</span><br>
     建置：{built_ts} · cases_all_v4 ({total_cases}) · sources_all_v4 ({total_sources}) · edges_seed ({total_seed_edges}) · signals_all_v2 ({total_signals}) · pending ({total_pending}) · fp #{dataset_fingerprint[:8]}
   </footer>
 </main>
